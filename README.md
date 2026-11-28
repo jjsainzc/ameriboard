@@ -57,6 +57,13 @@ utiliza otro puerto, actualice `proxy.conf.json` para desarrollo.
 El pie de página muestra la versión incorporada al binario por GoReleaser;
 en compilaciones locales sin versión indicada muestra «desarrollo».
 
+Para depurar Angular y Go juntos en VS Code, instale las extensiones Angular y Go
+(incluido Delve) y seleccione **Angular + Go** en Ejecutar y depurar. Esta
+configuración inicia Angular en el puerto 4200 y Go en el 8087; ambos puertos
+deben estar libres. Los perfiles y credenciales de depuración se guardan por
+separado en `tmp/debug-state`, pero el backend sigue consultando los archivos y
+servicios locales configurados.
+
 ## Configuración
 
 El servicio carga `/etc/ameriboard/ameriboard.yaml`. Sin `-config`, el binario

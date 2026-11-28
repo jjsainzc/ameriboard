@@ -1396,7 +1396,7 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		EchoLinkUptime:        echoLinkUptime,
 		DVSwitchBridges:       bridges,
 		YSFAvailable:          ysfAvailable,
-		YSFTrafficAvailable:   options.YSF && (ysfAvailable || dmrSourceAvailable),
+		YSFTrafficAvailable:   options.YSF && ysfAvailable,
 		DMRAvailable:          options.DVSwitch && dmrSourceAvailable,
 		EchoLinkAvailable:     echoLinkAvailable,
 		Warnings:              warnings,
