@@ -3,6 +3,7 @@ package controllers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,59 @@ import (
 
 	"github.com/labstack/echo/v4"
 )
+
+func TestEchoLinkNodeSearch(t *testing.T) {
+	directory := &echoLinkNodeDirectory{byCall: map[string]echoLinkDirectoryEntry{
+		"W1AW":   {Node: 123, Callsign: "W1AW", Location: "Quito"},
+		"W1AW-R": {Node: 1234, Callsign: "W1AW-R", Location: "Quito"},
+		"K1ABC":  {Node: 99, Callsign: "K1ABC", Location: "Quito"},
+	}}
+	for _, test := range []struct {
+		query string
+		want  []string
+	}{
+		{"w1aw", []string{"W1AW", "W1AW-R"}},
+		{"123", []string{"W1AW", "W1AW-R"}},
+		{"quito", []string{"K1ABC", "W1AW", "W1AW-R"}},
+		{"not-found", []string{}},
+	} {
+		result, err := directory.search(test.query)
+		if err != nil || len(result.Entries) != len(test.want) {
+			t.Fatalf("search %q: %+v, %v", test.query, result, err)
+		}
+		for i, entry := range result.Entries {
+			if entry.Callsign != test.want[i] {
+				t.Errorf("search %q: %+v", test.query, result)
+			}
+		}
+	}
+	for i := 0; i < 31; i++ {
+		call := fmt.Sprintf("X%02d", i)
+		directory.byCall[call] = echoLinkDirectoryEntry{Node: 1000 + i, Callsign: call}
+	}
+	result, err := directory.search("x")
+	if err != nil || len(result.Entries) != 30 || !result.Truncated {
+		t.Fatalf("truncated results: %+v, %v", result, err)
+	}
+	if _, err := directory.search(" "); err == nil {
+		t.Fatal("empty search accepted")
+	}
+	if _, err := (&echoLinkNodeDirectory{}).search("w1aw"); err == nil {
+		t.Fatal("unavailable catalog accepted")
+	}
+}
+
+func TestEchoLinkNodeSearchAction(t *testing.T) {
+	service := NewReflectorService(ReflectorConfig{})
+	service.echoLinkNodes = &echoLinkNodeDirectory{byCall: map[string]echoLinkDirectoryEntry{
+		"W1AW": {Node: 123, Callsign: "W1AW", Location: "Quito", Type: "USER"},
+	}}
+	output, err := service.ExecuteEchoLinkAction(context.Background(), EchoLinkActionRequest{Action: "node-search", Query: "w1"})
+	var result echoLinkNodeSearchResult
+	if err != nil || json.Unmarshal([]byte(output), &result) != nil || len(result.Entries) != 1 || result.Entries[0].Node != 123 {
+		t.Fatalf("search action: output=%s error=%v", output, err)
+	}
+}
 
 func TestEchoLinkDirectoryRefreshPreservesHistory(t *testing.T) {
 	dir := t.TempDir()

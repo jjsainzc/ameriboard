@@ -49,6 +49,7 @@ type EchoLinkAction struct {
 	IP        string `json:"ip"`
 	Message   string `json:"message"`
 	Command   string `json:"command"`
+	Query     string `json:"query"`
 	Permanent bool   `json:"permanent"`
 }
 
@@ -394,7 +395,7 @@ func (h *Handler) executeEchoLinkAction(c echo.Context) error {
 
 func echoLinkLogAction(action string) string {
 	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "connect", "disconnect", "ban", "ban-list", "unban", "mute", "unmute", "message", "command", "retry-list", "retry-cancel", "permanent-list":
+	case "connect", "disconnect", "ban", "ban-list", "unban", "mute", "unmute", "message", "command", "node-search", "retry-list", "retry-cancel", "permanent-list":
 		return strings.ToLower(strings.TrimSpace(action))
 	default:
 		return "inválida"

@@ -513,7 +513,8 @@
       <button type="button" class="btn-dark" data-icon="✕" (click)="legendDialog.close()">Cerrar</button>
     </dialog>
     <dialog #actionDialog class="echolink-action-dialog"
-      [class.permanent-connections-dialog]="actionDialogAction() === 'retry-list' || actionDialogAction() === 'command'" aria-labelledby="echolink-action-title">
+      [class.permanent-connections-dialog]="actionDialogAction() === 'retry-list' || actionDialogAction() === 'command'" aria-labelledby="echolink-action-title"
+      (close)="clearNodeSearch()">
       <h2 id="echolink-action-title">{{ actionDialogAction() === 'retry-list' ? 'Conexiones permanentes' : actionDialogAction() === 'command' ? 'Comandos EchoLink' : 'Acción' }}</h2>
       @if (echolinkActionError()) { <p class="echolink-action-error" role="alert">{{ echolinkActionError() }}</p> }
       @if (echolinkActionNotice()) { <p role="status">{{ echolinkActionNotice() }}</p> }
@@ -566,7 +567,8 @@
         <label>
           Indicativo
           <input [value]="actionDialogInput()"
-            (input)="actionDialogInput.set($any($event.target).value)" />
+            (input)="setActionDialogInput($any($event.target).value)" (blur)="normalizeActionDestination()"
+            (keydown.enter)="actionDialogAction() === 'connect' && searchEchoLinkNodes($event)" />
         </label>
         @if (actionDialogAction() === 'ban') {
           <label>Dirección o nombre opcional
@@ -574,6 +576,26 @@
           </label>
         }
         @if (actionDialogAction() === 'connect') {
+          <button type="button" class="btn-dark" data-icon="⌕" (click)="searchEchoLinkNodes()"
+            [disabled]="nodeSearchBusy() || !actionDialogInput().trim()">Buscar nodo</button>
+          <p>Busca por indicativo, número o ubicación; también puedes introducir un destino directamente.</p>
+          @if (nodeSearchBusy()) { <p role="status">Buscando nodos...</p> }
+          @if (nodeSearchError()) { <p class="echolink-action-error" role="alert">{{ nodeSearchError() }}</p> }
+          @if (nodeSearchDone()) {
+            @if (nodeSearchResults().length) {
+              <p>Selecciona un nodo. El catálogo incluye registros históricos que podrían no estar conectados.</p>
+              @if (nodeSearchTruncated()) { <p role="status">Se muestran las primeras 30 coincidencias; precisa la búsqueda.</p> }
+              <ul class="echolink-node-results" aria-label="Nodos encontrados">
+                @for (node of nodeSearchResults(); track node.indicativo + node.nodo) {
+                  <li><button type="button" (click)="selectEchoLinkNode(node)">
+                    <strong>{{ node.nodo }}</strong><span>{{ node.indicativo }} · {{ node.ubicacion || 'Sin ubicación' }}</span>
+                  </button></li>
+                }
+              </ul>
+            } @else {
+              <p role="status">No se encontraron nodos para esta búsqueda.</p>
+            }
+          }
           <label class="checkbox-label">
             <input type="checkbox" [checked]="actionDialogPermanent()"
               (change)="actionDialogPermanent.set($any($event.target).checked)" />

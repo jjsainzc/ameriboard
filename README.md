@@ -164,6 +164,15 @@ verde indica audio habilitado), desconectar y banear cada estación. Las opcione
 generales permiten conectar, enviar mensajes y consultar la lista de baneados
 para desbanear indicativos. Los mensajes no admiten punto y coma ni saltos de
 línea, para evitar que se interpreten como comandos adicionales.
+En **Conectar**, **Buscar nodo** consulta el catálogo del sitio seleccionado por
+indicativo, número o ubicación. Seleccionar una coincidencia coloca su número
+en el destino; también se puede escribir un destino directamente. La búsqueda
+devuelve hasta 30 resultados y puede incluir entradas históricas que no estén
+conectadas en ese momento.
+Los indicativos y nombres de conferencias se muestran en mayúsculas. En las
+acciones y en los argumentos de indicativo de los comandos habituales de
+EchoLink también se convierten automáticamente, sin modificar mensajes,
+direcciones ni opciones de los comandos.
 
 En **Opciones → Comandos**, los administradores pueden escribir un comando
 de theLinkBox sin anteponer `tlbcmd` (el punto inicial es opcional), consultar

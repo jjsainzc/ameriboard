@@ -25,12 +25,17 @@ func TestEchoLinkActionLoggingAndAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHandler(store)
+	searchQuery := ""
 	h.SetEchoLinkActionExecutor(func(_ context.Context, action EchoLinkAction) (string, error) {
 		if action.Action == "mute" {
 			return "", errors.New("exit status 7")
 		}
 		if action.Action == "command" {
 			return "200003\nStation not found", errors.New("theLinkBox devolvió el código 200003")
+		}
+		if action.Action == "node-search" {
+			searchQuery = action.Query
+			return `{"entries":[],"truncated":false}`, nil
 		}
 		return "0", nil
 	})
@@ -54,6 +59,9 @@ func TestEchoLinkActionLoggingAndAuthorization(t *testing.T) {
 	if got := request(`{"action":"mute","callsign":"TEST1"}`, nil, "Bearer "+token); got.Code != http.StatusUnauthorized {
 		t.Fatalf("read-only token allowed an action: %d", got.Code)
 	}
+	if got := request(`{"action":"node-search","query":"w1aw"}`, nil, "Bearer "+token); got.Code != http.StatusUnauthorized {
+		t.Fatalf("read-only token allowed a node search: %d", got.Code)
+	}
 	login := httptest.NewRequest(http.MethodPost, "https://local.example/api/admin/login", strings.NewReader(`{"password":"`+password+`"}`))
 	login.Header.Set("Origin", "https://local.example")
 	login.Header.Set("X-Ameriboard-Request", "1")
@@ -68,6 +76,9 @@ func TestEchoLinkActionLoggingAndAuthorization(t *testing.T) {
 	}
 	if got := request(`{"action":"message","message":"texto privado"}`, cookie, ""); got.Code != http.StatusOK {
 		t.Fatalf("message action: %d", got.Code)
+	}
+	if got := request(`{"action":"node-search","query":"w1aw"}`, cookie, ""); got.Code != http.StatusOK || searchQuery != "w1aw" {
+		t.Fatalf("node search: %d, query=%q", got.Code, searchQuery)
 	}
 	result := request(`{"action":"command","command":"users -c"}`, cookie, "")
 	if result.Code != http.StatusBadRequest || !strings.Contains(result.Body.String(), "Station not found") ||

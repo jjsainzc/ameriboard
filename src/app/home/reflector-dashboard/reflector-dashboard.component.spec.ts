@@ -6,6 +6,85 @@ import { parseBannedStations, ReflectorDashboardComponent } from './reflector-da
 import { ReflectorService } from '../../core/services/reflector.service';
 
 describe('ReflectorDashboardComponent', () => {
+  it('searches and selects an EchoLink node without requiring a match to connect', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorDashboardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ReflectorDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush([]);
+    http.expectOne(request => request.url.endsWith('/api/profiles')).flush([]);
+    const status = {
+      header: { title: 'Test', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+      stats: { ysfConnectedNow: 0, ysfTx24h: 0, dmrTx24h: 0, stations24h: 0 },
+      echolinkAvailable: true, echolinkConnectedList: []
+    };
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush(status);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const dialog = root.querySelector('#echolink-action-title')!.closest('dialog') as HTMLDialogElement;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+    const connect = Array.from(root.querySelectorAll('[aria-labelledby="echolink-title"] .admin-menu button'))
+      .find(button => button.textContent?.trim() === 'Conectar') as HTMLButtonElement;
+    connect.click();
+    fixture.detectChanges();
+    const input = dialog.querySelector('label input:not([type])') as HTMLInputElement;
+    input.value = 'old';
+    input.dispatchEvent(new Event('input'));
+    fixture.componentInstance.searchEchoLinkNodes();
+    const obsolete = http.expectOne(request => request.url.endsWith('/api/admin/echolink/action'));
+    input.value = 'w1';
+    input.dispatchEvent(new Event('input'));
+    expect(obsolete.cancelled).toBe(true);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const search = http.expectOne(request => request.url.endsWith('/api/admin/echolink/action'));
+    expect(search.request.body).toEqual({ action: 'node-search', query: 'w1' });
+    search.flush({ output: JSON.stringify({ entries: [
+      { nodo: 123, indicativo: 'W1AW', ubicacion: 'Quito', tipo: 'USER' },
+      { nodo: 456, indicativo: 'W1AW-R', ubicacion: 'Loja', tipo: 'REPEATER' }
+    ], truncated: true }) });
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('primeras 30 coincidencias');
+    expect(dialog.textContent).toContain('registros históricos');
+    const results = dialog.querySelectorAll('.echolink-node-results button');
+    expect(results).toHaveLength(2);
+    (results[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(input.value).toBe('456');
+    expect(dialog.querySelector('.echolink-node-results')).toBeNull();
+    (Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Aplicar') as HTMLButtonElement).click();
+    const action = http.expectOne(request => request.url.endsWith('/api/admin/echolink/action'));
+    expect(action.request.body).toEqual({ action: 'connect', callsign: '456', permanent: false });
+    action.flush({ output: '0\nConnecting' });
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush(status);
+
+    connect.click();
+    fixture.componentInstance.selectedProfileId.set('remote');
+    input.value = 'unknown';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Buscar nodo') as HTMLButtonElement).click();
+    const remote = http.expectOne(request => request.url.endsWith('/api/profiles/remote/echolink/action'));
+    remote.flush({ output: JSON.stringify({ entries: [], truncated: false }) });
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('No se encontraron nodos');
+    (Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Buscar nodo') as HTMLButtonElement).click();
+    http.expectOne(request => request.url.endsWith('/api/profiles/remote/echolink/action'))
+      .flush({ message: 'Catálogo no disponible' }, { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('Catálogo no disponible');
+    (Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Aplicar') as HTMLButtonElement).click();
+    const direct = http.expectOne(request => request.url.endsWith('/api/profiles/remote/echolink/action'));
+    expect(direct.request.body.callsign).toBe('UNKNOWN');
+    direct.flush({ output: '0\nConnecting' });
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush(status);
+    fixture.destroy();
+    http.verify();
+  });
+
   it('keeps command results and errors in the EchoLink dialog for local and remote sites', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],
@@ -734,8 +813,11 @@ describe('ReflectorDashboardComponent', () => {
       buttons[0].click();
       fixture.detectChanges();
       const callsignInput = dialog.querySelector('label input:not([type])') as HTMLInputElement;
-      callsignInput.value = 'W1AW';
+      callsignInput.value = 'w1aw';
       callsignInput.dispatchEvent(new Event('input'));
+      callsignInput.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(callsignInput.value).toBe('W1AW');
       const permanent = dialog.querySelector('input[type="checkbox"]') as HTMLInputElement;
       permanent.checked = true;
       permanent.dispatchEvent(new Event('change'));
@@ -794,11 +876,12 @@ describe('ReflectorDashboardComponent', () => {
       expect(panel.querySelector('[role="alert"]')?.textContent).toContain('Error al conectar');
 
       buttons[0].click();
-      fixture.componentInstance.actionDialogInput.set('W2AW');
+      fixture.componentInstance.actionDialogInput.set('*america*');
       fixture.componentInstance.actionDialogPermanent.set(true);
       fixture.componentInstance.submitEchoLinkAction(dialog);
-      http.expectOne(request => request.url.endsWith('/api/admin/echolink/action'))
-        .flush({ output: 'tlbcmd Version 0.56\n0\nConnecting to "W2AW".' });
+      const conference = http.expectOne(request => request.url.endsWith('/api/admin/echolink/action'));
+      expect(conference.request.body.callsign).toBe('*AMERICA*');
+      conference.flush({ output: 'tlbcmd Version 0.56\n0\nConnecting to "*AMERICA*".' });
       http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush(status);
       fixture.detectChanges();
       expect(panel.querySelector('tr.echolink-connecting')).toBeNull();

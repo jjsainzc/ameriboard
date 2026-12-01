@@ -5,6 +5,7 @@ import { Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, vi
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ReflectorService, SiteProfile } from '../../core/services/reflector.service';
 import { EchoLinkStation, YsfActivity, YsfStation } from '../../core/models/reflector.model';
 import { TablePagination, TablePaginationComponent } from '../../shared/table-pagination/table-pagination.component';
@@ -16,6 +17,13 @@ interface EchoLinkPermanentConnection {
   lastAttempt?: string;
   lastResult?: string;
   lastConnected?: string;
+}
+
+interface EchoLinkNodeSearchEntry {
+  nodo: number;
+  indicativo: string;
+  ubicacion: string;
+  tipo: string;
 }
 
 @Component({
@@ -35,6 +43,7 @@ export class ReflectorDashboardComponent implements OnInit {
   private readonly headers = new HttpHeaders({ 'X-Ameriboard-Request': '1' });
   private readonly dropdownMenus = viewChildren<ElementRef<HTMLDetailsElement>>('dropdownMenu');
   private readonly actionDialog = viewChild<ElementRef<HTMLDialogElement>>('actionDialog');
+  private nodeSearchRequest?: Subscription;
 
   readonly data = this.reflectorService.data;
   readonly error = this.reflectorService.error;
@@ -65,6 +74,11 @@ export class ReflectorDashboardComponent implements OnInit {
   readonly actionDialogPermanent = signal(false);
   readonly bannedStations = signal<string[]>([]);
   readonly pendingRetries = signal<EchoLinkPermanentConnection[]>([]);
+  readonly nodeSearchBusy = signal(false);
+  readonly nodeSearchError = signal('');
+  readonly nodeSearchDone = signal(false);
+  readonly nodeSearchTruncated = signal(false);
+  readonly nodeSearchResults = signal<EchoLinkNodeSearchEntry[]>([]);
   readonly ysfConnectedPages = new TablePagination(computed(() =>
     this.sortStationsByActivity(this.data()?.ysfConnected ?? [], this.data()?.ysfLastHeard ?? [])
   ));
@@ -183,6 +197,7 @@ export class ReflectorDashboardComponent implements OnInit {
   }
 
   selectProfile(event: Event): void {
+    this.clearNodeSearch();
     for (const pagination of [this.ysfConnectedPages, this.ysfLastHeardPages, this.echolinkConnectedPages,
       this.echolinkLastHeardPages, this.pysfConnectedPages, this.pysfLastHeardPages,
       this.nxdnConnectedPages, this.nxdnLastHeardPages, this.dvSwitchPages]) {
@@ -307,6 +322,7 @@ export class ReflectorDashboardComponent implements OnInit {
 
   openEchoLinkAction(dialog: HTMLDialogElement, action: string, station: string = ''): void {
     for (const menu of this.dropdownMenus()) { menu.nativeElement.open = false; }
+    this.clearNodeSearch();
     this.actionDialogAction.set(action);
     this.actionDialogStation.set(station);
     this.actionDialogInput.set(action === 'ban' ? station : '');
@@ -328,10 +344,10 @@ export class ReflectorDashboardComponent implements OnInit {
     const station = this.actionDialogStation();
     const body: Record<string, string | boolean> = { action };
     if (action === 'connect') {
-      body['callsign'] = this.actionDialogInput();
+      body['callsign'] = normalizeEchoLinkDestination(this.actionDialogInput());
       body['permanent'] = this.actionDialogPermanent();
     } else if (action === 'ban') {
-      body['callsign'] = this.actionDialogInput();
+      body['callsign'] = normalizeEchoLinkDestination(this.actionDialogInput());
       body['ip'] = this.actionDialogIp();
     } else if (action === 'disconnect') {
       body['callsign'] = station;
@@ -343,8 +359,62 @@ export class ReflectorDashboardComponent implements OnInit {
     this.executeEchoLinkAction(action, String(body['callsign'] ?? ''), body, dialog);
   }
 
+  normalizeActionDestination(): void {
+    this.actionDialogInput.update(normalizeEchoLinkDestination);
+  }
+
+  setActionDialogInput(value: string): void {
+    if (this.actionDialogAction() === 'connect') { this.clearNodeSearch(); }
+    this.actionDialogInput.set(value);
+  }
+
+  clearNodeSearch(): void {
+    this.nodeSearchRequest?.unsubscribe();
+    this.nodeSearchRequest = undefined;
+    this.nodeSearchBusy.set(false);
+    this.nodeSearchError.set('');
+    this.nodeSearchDone.set(false);
+    this.nodeSearchTruncated.set(false);
+    this.nodeSearchResults.set([]);
+  }
+
+  searchEchoLinkNodes(event?: Event): void {
+    event?.preventDefault();
+    const query = this.actionDialogInput().trim();
+    if (!query || this.nodeSearchBusy()) { return; }
+    this.clearNodeSearch();
+    this.nodeSearchBusy.set(true);
+    this.nodeSearchRequest = this.http.post<{ output: string }>(
+      this.echoLinkActionUrl(this.selectedProfileId()), { action: 'node-search', query }, { headers: this.headers }
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        this.nodeSearchBusy.set(false);
+        try {
+          const result: unknown = JSON.parse(response.output);
+          if (!isEchoLinkNodeSearchResult(result)) { throw new Error('Respuesta inválida'); }
+          this.nodeSearchResults.set(result.entries);
+          this.nodeSearchTruncated.set(result.truncated);
+          this.nodeSearchDone.set(true);
+        } catch {
+          this.nodeSearchError.set('No se pudo interpretar el catálogo de nodos EchoLink.');
+        }
+      },
+      error: error => {
+        this.nodeSearchBusy.set(false);
+        if (this.handleExpiredAdmin(error)) { return; }
+        this.nodeSearchError.set(this.actionErrorMessage(error, 'No se pudo buscar en el catálogo de nodos EchoLink.'));
+      }
+    });
+  }
+
+  selectEchoLinkNode(entry: EchoLinkNodeSearchEntry): void {
+    this.actionDialogInput.set(String(entry.nodo));
+    this.clearNodeSearch();
+  }
+
   private executeEchoLinkAction(action: string, callsign: string = '', body?: Record<string, string | boolean>, dialog?: HTMLDialogElement): void {
     if (this.echolinkActionBusy()) { return; }
+    callsign = normalizeEchoLinkDestination(callsign);
     this.echolinkActionBusy.set(true);
     if (action === 'connect' || action === 'disconnect') {
       this.pendingEchoLinkAction.set({ action, callsign: callsign.trim() });
@@ -456,7 +526,7 @@ export class ReflectorDashboardComponent implements OnInit {
             if (!Array.isArray(entries) || !entries.every(isEchoLinkPermanentConnection)) {
               throw new Error('Respuesta inválida');
             }
-            this.pendingRetries.set(entries);
+            this.pendingRetries.set(entries.map(entry => ({ ...entry, target: normalizeEchoLinkDestination(entry.target) })));
             this.echolinkActionError.set('');
           } catch {
             this.echolinkActionError.set('No se pudo interpretar la lista de conexiones permanentes.');
@@ -492,6 +562,24 @@ export class ReflectorDashboardComponent implements OnInit {
   }
 }
 
+function normalizeEchoLinkDestination(value: string): string {
+  const destination = value.trim();
+  return /^(?:\*[A-Za-z0-9_-]+\*|[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?)$/.test(destination)
+    ? destination.toUpperCase() : destination;
+}
+
+function isEchoLinkNodeSearchResult(value: unknown): value is { entries: EchoLinkNodeSearchEntry[]; truncated: boolean } {
+  if (typeof value !== 'object' || value === null) { return false; }
+  const result = value as Record<string, unknown>;
+  return typeof result['truncated'] === 'boolean' && Array.isArray(result['entries']) &&
+    result['entries'].every((item: unknown) => {
+      if (typeof item !== 'object' || item === null) { return false; }
+      const entry = item as Record<string, unknown>;
+      return typeof entry['nodo'] === 'number' && Number.isSafeInteger(entry['nodo']) && entry['nodo'] > 0 &&
+        typeof entry['indicativo'] === 'string' && typeof entry['ubicacion'] === 'string' && typeof entry['tipo'] === 'string';
+    });
+}
+
 function formatEchoLinkActionOutput(output: string): string {
   const lines = output.trim().split(/\r\n|\r|\n/);
   if (/^tlbcmd version\b/i.test(lines[0]?.trim() ?? '')) { lines.shift(); }
@@ -517,7 +605,7 @@ export function parseBannedStations(output: string): string[] {
   const stations = lines.slice(start + 1).map(line => {
     const match = /^([A-Za-z0-9*][A-Za-z0-9*./_-]*)\s+.+$/.exec(line);
     if (!match) { throw new Error('Entrada de lista inválida'); }
-    return match[1];
+    return normalizeEchoLinkDestination(match[1]);
   });
   if (!stations.length) { throw new Error('Lista incompleta'); }
   return stations;

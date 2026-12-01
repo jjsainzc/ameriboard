@@ -72,6 +72,8 @@ func (s *ReflectorService) RestoreEchoLinkConnections() error {
 	s.retryMu.Lock()
 	defer s.retryMu.Unlock()
 	for _, entry := range entries {
+		entry.Target = normalizeEchoLinkDestination(entry.Target)
+		entry.Resolved = normalizeEchoLinkDestination(entry.Resolved)
 		key := normalizeEchoLinkCallsign(entry.Target)
 		if !echoLinkTargetPattern.MatchString(entry.Target) || strings.EqualFold(entry.Target, "ALL") ||
 			(entry.Resolved != "" && !echoLinkTargetPattern.MatchString(entry.Resolved)) {
@@ -184,7 +186,7 @@ func (s *ReflectorService) checkEchoLinkPermanent(ctx context.Context, key strin
 		entry.LastAttempt = &now
 		entry.Attempts++
 		if match := echoLinkResolvedTarget.FindStringSubmatch(output); len(match) == 2 && echoLinkTargetPattern.MatchString(match[1]) {
-			entry.Resolved = match[1]
+			entry.Resolved = normalizeEchoLinkDestination(match[1])
 		}
 		if err == nil || echoLinkIsAlreadyConnected(err) {
 			entry.State = "esperando"

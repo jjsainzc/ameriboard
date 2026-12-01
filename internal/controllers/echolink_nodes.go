@@ -68,6 +68,58 @@ func (d *echoLinkNodeDirectory) node(callsign string) string {
 	return ""
 }
 
+type echoLinkNodeSearchResult struct {
+	Entries   []echoLinkDirectoryEntry `json:"entries"`
+	Truncated bool                     `json:"truncated"`
+}
+
+func (d *echoLinkNodeDirectory) search(query string) (echoLinkNodeSearchResult, error) {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" || len(query) > 120 {
+		return echoLinkNodeSearchResult{}, errors.New("escribe una búsqueda de hasta 120 bytes")
+	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if len(d.byCall) == 0 {
+		return echoLinkNodeSearchResult{}, errors.New("el catálogo de nodos EchoLink aún no está disponible")
+	}
+	entries := make([]echoLinkDirectoryEntry, 0)
+	for _, entry := range d.byCall {
+		if strings.Contains(strings.ToLower(entry.Callsign), query) ||
+			strings.Contains(strconv.Itoa(entry.Node), query) ||
+			strings.Contains(strings.ToLower(entry.Location), query) {
+			entries = append(entries, entry)
+		}
+	}
+	rank := func(entry echoLinkDirectoryEntry) int {
+		call := strings.ToLower(entry.Callsign)
+		node := strconv.Itoa(entry.Node)
+		switch {
+		case call == query || node == query:
+			return 0
+		case strings.HasPrefix(call, query) || strings.HasPrefix(node, query):
+			return 1
+		default:
+			return 2
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if a, b := rank(entries[i]), rank(entries[j]); a != b {
+			return a < b
+		}
+		if entries[i].Callsign == entries[j].Callsign {
+			return entries[i].Node < entries[j].Node
+		}
+		return entries[i].Callsign < entries[j].Callsign
+	})
+	const limit = 30
+	result := echoLinkNodeSearchResult{Entries: entries, Truncated: len(entries) > limit}
+	if result.Truncated {
+		result.Entries = entries[:limit]
+	}
+	return result, nil
+}
+
 func parseEchoLinkDirectory(r io.Reader) ([]echoLinkDirectoryEntry, error) {
 	tokenizer := html.NewTokenizer(r)
 	var entries []echoLinkDirectoryEntry

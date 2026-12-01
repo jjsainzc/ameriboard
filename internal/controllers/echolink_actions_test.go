@@ -113,6 +113,35 @@ func TestEchoLinkConsoleCommand(t *testing.T) {
 	}
 }
 
+func TestEchoLinkIdentifiersAreUppercasedWithoutChangingOtherArguments(t *testing.T) {
+	command := filepath.Join(t.TempDir(), "tlbcmd")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	service := NewReflectorService(ReflectorConfig{EchoLinkCommand: command})
+	for _, test := range []struct {
+		request EchoLinkActionRequest
+		want    string
+	}{
+		{EchoLinkActionRequest{Action: "connect", Callsign: "hc1lnm-r"}, "connect\nHC1LNM-R"},
+		{EchoLinkActionRequest{Action: "connect", Callsign: "*americonf*"}, "connect\n*AMERICONF*"},
+		{EchoLinkActionRequest{Action: "connect", Callsign: "example.com"}, "connect\nexample.com"},
+		{EchoLinkActionRequest{Action: "ban", Callsign: "w1aw", IP: "host.example"}, "ban\nadd\nW1AW\nhost.example"},
+		{EchoLinkActionRequest{Action: "command", Command: "mute -rt w1aw *america*"}, "mute\n-rt\nW1AW\n*AMERICA*"},
+		{EchoLinkActionRequest{Action: "command", Command: "monitor disable hc1lnm-r"}, "monitor\ndisable\nHC1LNM-R"},
+		{EchoLinkActionRequest{Action: "command", Command: "allow add w1aw"}, "allow\nadd\nW1AW"},
+		{EchoLinkActionRequest{Action: "command", Command: "ban add w1aw host.example"}, "ban\nadd\nW1AW\nhost.example"},
+		{EchoLinkActionRequest{Action: "command", Command: "users -T"}, "users\n-T"},
+		{EchoLinkActionRequest{Action: "command", Command: "info Texto mixto"}, "info\nTexto\nmixto"},
+		{EchoLinkActionRequest{Action: "message", Message: "Hola mundo"}, "message\nHola mundo"},
+	} {
+		output, err := service.ExecuteEchoLinkAction(context.Background(), test.request)
+		if err != nil || output != test.want {
+			t.Errorf("%+v: output=%q error=%v, want %q", test.request, output, err, test.want)
+		}
+	}
+}
+
 func TestEchoLinkActionRejectsNonzeroProtocolCode(t *testing.T) {
 	command := filepath.Join(t.TempDir(), "tlbcmd")
 	if err := os.WriteFile(command, []byte("#!/bin/sh\nprintf 'tlbcmd Version 0.56\\n200003\\nStation not found.\\n'\nexit 67\n"), 0700); err != nil {

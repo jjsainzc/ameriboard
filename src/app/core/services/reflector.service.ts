@@ -187,7 +187,7 @@ export class ReflectorService {
 
   private mapBackendToModel(raw: BackendStatusRaw): ReflectorDashboardData {
     const ysfConnected: YsfStation[] = (raw.ysfConnectedList ?? []).map((item) => ({
-      callsign: item.callsign,
+      callsign: item.callsign.toUpperCase(),
       ip: item.ip,
       gateway: stationType(item.type, item.ip),
       since: item.since,
@@ -197,7 +197,7 @@ export class ReflectorService {
     const ysfLastHeard: YsfActivity[] = this.uniqueLastHeard(raw.ysfLastTx ?? []).map((tx) => ({
       time: tx.ago,
       rxTime: tx.rxTime,
-      callsign: tx.callsign,
+      callsign: tx.callsign.toUpperCase(),
       target: tx.target || '—',
       gateway: tx.gateway || '—',
       duration: tx.duration,
@@ -206,7 +206,7 @@ export class ReflectorService {
 
     const dmrLastHeard: DmrActivity[] = this.uniqueLastHeard(raw.dmrLastTx ?? []).map((tx) => ({
       time: tx.ago,
-      callsign: tx.callsign,
+      callsign: tx.callsign.toUpperCase(),
       dmrId: tx.dmrId || '—',
       talkgroup: tx.talkgroup ? `TG ${tx.talkgroup}` : '—',
       source: '—',
@@ -216,7 +216,7 @@ export class ReflectorService {
     const dvSwitchLastHeard: DVSwitchActivity[] = (raw.dvSwitchLastTx ?? []).map((tx) => ({
       rxTime: tx.rxTime.replace(/^(\d{2})-(\d{2}) (\d{2}:\d{2}:\d{2})$/, '$2/$1 $3'),
       mode: tx.mode,
-      callsign: tx.callsign,
+      callsign: tx.callsign.toUpperCase(),
       name: tx.name || '—',
       target: tx.target || '—',
       source: tx.source || '—',
@@ -227,12 +227,12 @@ export class ReflectorService {
 
     const echolinkConnected: EchoLinkStation[] = (raw.echolinkConnectedList ?? []).map((station) => ({
       number: station.number,
-      user: station.user,
+      user: station.user.toUpperCase(),
       attribute: station.attribute,
       node: station.node
     }));
     const echolinkLastHeard: EchoLinkLastHeard[] = (raw.echolinkLastHeard ?? []).map((entry) => ({
-      callsign: entry.callsign,
+      callsign: entry.callsign.toUpperCase(),
       node: entry.node,
       disconnectedAt: entry.disconnectedAt,
       duration: entry.duration
@@ -255,7 +255,7 @@ export class ReflectorService {
         description: raw.pysfReflector?.description?.trim() || '',
         port: raw.pysfReflector?.port?.trim() || '—',
         connected: (raw.pysfReflector?.connected ?? []).map(station => ({
-          callsign: station.callsign,
+          callsign: station.callsign.toUpperCase(),
           ip: station.ip,
           gateway: stationType(station.type, station.ip),
           since: station.since,
@@ -264,7 +264,7 @@ export class ReflectorService {
         lastHeard: this.uniqueLastHeard(raw.pysfReflector?.lastHeard ?? []).map(tx => ({
           time: tx.ago,
           rxTime: tx.rxTime,
-          callsign: tx.callsign,
+          callsign: tx.callsign.toUpperCase(),
           target: tx.target || '—',
           gateway: tx.gateway || '—',
           duration: tx.duration,
@@ -276,11 +276,11 @@ export class ReflectorService {
         tg: raw.nxdnReflector?.tg?.trim() || '—',
         port: raw.nxdnReflector?.port?.trim() || '—',
         connected: (raw.nxdnReflector?.connected ?? []).map(station => ({
-          callsign: station.callsign, ip: station.ip, gateway: stationType(station.type, station.ip),
+          callsign: station.callsign.toUpperCase(), ip: station.ip, gateway: stationType(station.type, station.ip),
           since: station.since, lastActivity: station.lastActivity
         })),
         lastHeard: this.uniqueLastHeard(raw.nxdnReflector?.lastHeard ?? []).map(tx => ({
-          time: tx.ago, rxTime: tx.rxTime, callsign: tx.callsign, target: tx.target || '—',
+          time: tx.ago, rxTime: tx.rxTime, callsign: tx.callsign.toUpperCase(), target: tx.target || '—',
           gateway: tx.gateway || '—', duration: tx.duration, loss: '—'
         }))
       },

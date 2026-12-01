@@ -406,6 +406,32 @@
   li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .35rem 0; }
 }
 
+.echolink-node-results {
+  display: grid;
+  gap: .35rem;
+  max-height: 15rem;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    width: 100%;
+    padding: .6rem;
+    border: 1px solid #64748b;
+    background: #192334;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  button:hover, button:focus-visible { border-color: #8dcfff; }
+  strong { color: #8dcfff; }
+}
+
 .echolink-command-output {
   max-height: 16rem;
   overflow: auto;

@@ -36,32 +36,34 @@ describe('ReflectorService', () => {
       dvSwitchBridges: [{ modeA: 'DMR', modeB: 'YSF' }],
       stats: { ysfConnectedNow: 1, ysfTx24h: 2, dmrTx24h: 3, dvSwitchTx24h: 7, stations24h: 4 },
       ysfConnectedList: [
-        { callsign: 'TEST1', ip: '192.0.2.1', type: 'Gateway', since: '10:00' },
+        { callsign: 'test1', ip: '192.0.2.1', type: 'Gateway', since: '10:00' },
         { callsign: 'LOCAL', ip: '127.0.0.1', type: 'Puente', since: '10:00' }
       ],
       pysfReflector: {
         available: true, connected: [
-          { callsign: 'PYSF1', ip: '192.0.2.2', type: 'Estación o gateway', since: '10:00' },
+          { callsign: 'pysf1', ip: '192.0.2.2', type: 'Estación o gateway', since: '10:00' },
           { callsign: 'PYSF2', ip: '127.0.0.2', type: '', since: '10:00' }
-        ]
+        ],
+        lastHeard: [{ callsign: 'pysf1', duration: '5s', ago: 'hace 1m' }]
       },
       nxdnReflector: {
         available: true, connected: [
-          { callsign: 'NXDN1', ip: '192.0.2.1:1234', type: 'Estación o gateway', since: '10:00' },
+          { callsign: 'nxdn1', ip: '192.0.2.1:1234', type: 'Estación o gateway', since: '10:00' },
           { callsign: 'NXDN2', ip: '127.0.0.1:1234', type: 'Puente', since: '10:00' }
-        ]
+        ],
+        lastHeard: [{ callsign: 'nxdn1', duration: '5s', ago: 'hace 1m' }]
       },
-      ysfLastTx: [{ callsign: 'TEST1', duration: '5s', ago: 'hace 1m' }],
-      dmrLastTx: [{ callsign: 'DMR1', duration: '10s', ago: 'hace 2m' }, { callsign: 'DMR1', duration: '8s', ago: 'hace 3m' }],
+      ysfLastTx: [{ callsign: 'test1', duration: '5s', ago: 'hace 1m' }],
+      dmrLastTx: [{ callsign: 'dmr1', duration: '10s', ago: 'hace 2m' }, { callsign: 'DMR1', duration: '8s', ago: 'hace 3m' }],
       dvSwitchLastTx: [{
-        rxTime: '11-23 09:58:16', mode: 'NXDN', callsign: 'N0CALL', name: '—', target: 'TG 8465',
+        rxTime: '11-23 09:58:16', mode: 'NXDN', callsign: 'n0call', name: '—', target: 'TG 8465',
         source: 'Net', duration: '2.6', loss: '—', ber: '0.0%'
       }, {
         rxTime: '23/11/2026 09:58:17', mode: 'DMR', callsign: 'TEST1', name: '—', target: 'TG 9',
         source: 'Net', duration: '1.0', loss: '—', ber: '—'
       }],
-      echolinkConnectedList: [{ number: '1', user: 'W2LRC-R', attribute: 'T', node: '12345' }],
-      echolinkLastHeard: [{ callsign: 'KQ4HPI-R', node: '67890', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }],
+      echolinkConnectedList: [{ number: '1', user: '*americonf*', attribute: 'T', node: '12345' }],
+      echolinkLastHeard: [{ callsign: 'kq4hpi-r', node: '67890', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }],
       echolinkUptime: 'tlbcmd Version 0.56\r\n0\r\nServer Uptime: 10 days'
     });
     expect(service.data()?.stats).toEqual({
@@ -74,7 +76,12 @@ describe('ReflectorService', () => {
     expect(service.data()?.ysfConnected[0]).toEqual({ callsign: 'TEST1', ip: '192.0.2.1', gateway: 'Estación', since: '10:00' });
     expect(service.data()?.ysfConnected[1].gateway).toBe('Puente');
     expect(service.data()?.pysfReflector.connected.map(station => station.gateway)).toEqual(['Estación', 'Puente']);
+    expect(service.data()?.pysfReflector.connected[0].callsign).toBe('PYSF1');
+    expect(service.data()?.pysfReflector.lastHeard[0].callsign).toBe('PYSF1');
     expect(service.data()?.nxdnReflector.connected.map(station => station.gateway)).toEqual(['Estación', 'Puente']);
+    expect(service.data()?.nxdnReflector.connected[0].callsign).toBe('NXDN1');
+    expect(service.data()?.nxdnReflector.lastHeard[0].callsign).toBe('NXDN1');
+    expect(service.data()?.ysfLastHeard[0].callsign).toBe('TEST1');
     expect(service.data()?.ysfLastHeard[0].loss).toBe('—');
     expect(service.data()?.dmrLastHeard).toEqual([
       { time: 'hace 2m', callsign: 'DMR1', dmrId: '—', talkgroup: '—', source: '—', duration: '10s' }
@@ -89,7 +96,7 @@ describe('ReflectorService', () => {
         source: 'Net', duration: '1.0', loss: '—', ber: '—'
       }
     ]);
-    expect(service.data()?.echolinkConnected).toEqual([{ number: '1', user: 'W2LRC-R', attribute: 'T', node: '12345' }]);
+    expect(service.data()?.echolinkConnected).toEqual([{ number: '1', user: '*AMERICONF*', attribute: 'T', node: '12345' }]);
     expect(service.data()?.echolinkLastHeard).toEqual([
       { callsign: 'KQ4HPI-R', node: '67890', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }
     ]);

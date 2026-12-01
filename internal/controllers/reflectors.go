@@ -355,11 +355,53 @@ type EchoLinkActionRequest struct {
 	IP        string `json:"ip"`
 	Message   string `json:"message"`
 	Command   string `json:"command"`
+	Query     string `json:"query"`
 	Permanent bool   `json:"permanent"`
 }
 
 var echoLinkTargetPattern = regexp.MustCompile(`^[A-Za-z0-9*][A-Za-z0-9*./:_-]{0,127}$`)
 var echoLinkCommandNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+var echoLinkIdentifierPattern = regexp.MustCompile(`^(?:\*[A-Za-z0-9_-]+\*|[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?)$`)
+
+func normalizeEchoLinkDestination(value string) string {
+	value = strings.TrimSpace(value)
+	if echoLinkIdentifierPattern.MatchString(value) {
+		return strings.ToUpper(value)
+	}
+	return value
+}
+
+func normalizeEchoLinkCommandTargets(name string, args []string) {
+	normalizeAt := func(i int) {
+		if i < len(args) {
+			args[i] = normalizeEchoLinkDestination(args[i])
+		}
+	}
+	switch name {
+	case "mute", "unmute":
+		for i, value := range args {
+			if !strings.HasPrefix(value, "-") && !strings.EqualFold(value, "chat") {
+				normalizeAt(i)
+			}
+		}
+	case "monitor":
+		if len(args) > 0 && strings.EqualFold(args[0], "disable") {
+			normalizeAt(1)
+		} else {
+			normalizeAt(0)
+		}
+	case "lurk":
+		if len(args) > 0 && !strings.EqualFold(args[0], "enable") && !strings.EqualFold(args[0], "disable") {
+			normalizeAt(0)
+		}
+	case "delurk", "kick":
+		normalizeAt(0)
+	case "allow", "ban":
+		if len(args) > 0 && (strings.EqualFold(args[0], "add") || strings.EqualFold(args[0], "delete")) {
+			normalizeAt(1)
+		}
+	}
+}
 
 const echoLinkAlreadyConnected = 200006
 
@@ -389,7 +431,7 @@ func (s *ReflectorService) ExecuteEchoLinkAction(parent context.Context, request
 		return "", errors.New("comando EchoLink vacío")
 	}
 
-	callsign := strings.TrimSpace(request.Callsign)
+	callsign := normalizeEchoLinkDestination(request.Callsign)
 	args := append([]string{}, parts[1:]...)
 	action := strings.ToLower(strings.TrimSpace(request.Action))
 	if (action == "connect" && request.Permanent) || action == "disconnect" || action == "retry-cancel" {
@@ -402,6 +444,19 @@ func (s *ReflectorService) ExecuteEchoLinkAction(parent context.Context, request
 		}
 	}
 	switch action {
+	case "node-search":
+		if s.echoLinkNodes == nil {
+			return "", errors.New("el catálogo de nodos EchoLink no está disponible")
+		}
+		result, err := s.echoLinkNodes.search(request.Query)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			return "", fmt.Errorf("codificar resultados de nodos EchoLink: %w", err)
+		}
+		return string(data), nil
 	case "connect":
 		if request.Permanent {
 			return s.startEchoLinkPermanent(callsign)
@@ -454,6 +509,7 @@ func (s *ReflectorService) ExecuteEchoLinkAction(parent context.Context, request
 			return "", errors.New("este comando no está disponible en la consola")
 		}
 		commandParts[0] = name
+		normalizeEchoLinkCommandTargets(name, commandParts[1:])
 		args = append(args, commandParts...)
 	case "retry-list":
 		return s.echoLinkRetryList(), nil
