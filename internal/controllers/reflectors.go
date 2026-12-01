@@ -1589,7 +1589,7 @@ func readEchoLinkStatus(parent context.Context, command string) ([]EchoLinkStati
 	}
 
 	usersArgs := append([]string{}, parts[1:]...)
-	usersArgs = append(usersArgs, "users")
+	usersArgs = append(usersArgs, "users -T")
 	usersCtx, usersCancel := context.WithTimeout(parent, time.Second)
 	usersOutput, usersErr := exec.CommandContext(usersCtx, parts[0], usersArgs...).CombinedOutput()
 	usersCancel()

@@ -113,7 +113,7 @@ func TestEchoLinkDirectoryRefreshPreservesHistory(t *testing.T) {
 func TestEchoLinkNodeNumbersInStatusAndHistory(t *testing.T) {
 	dir := t.TempDir()
 	command := filepath.Join(dir, "tlbcmd")
-	script := "#!/bin/sh\nif [ \"$1\" = users ]; then printf '0\\n1. W1AW T\\n'; else printf 'Uptime: 1 day\\n'; fi\n"
+	script := "#!/bin/sh\nif [ \"$1\" = 'users -T' ]; then printf '0\\n1. W1AW T\\n'; else printf 'Uptime: 1 day\\n'; fi\n"
 	if err := os.WriteFile(command, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
