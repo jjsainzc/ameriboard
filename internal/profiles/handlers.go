@@ -48,6 +48,7 @@ type EchoLinkAction struct {
 	Callsign  string `json:"callsign"`
 	IP        string `json:"ip"`
 	Message   string `json:"message"`
+	Command   string `json:"command"`
 	Permanent bool   `json:"permanent"`
 }
 
@@ -380,6 +381,10 @@ func (h *Handler) executeEchoLinkAction(c echo.Context) error {
 	output, err := h.executeEchoLink(c.Request().Context(), request)
 	if err != nil {
 		c.Logger().Errorf("EchoLink local: acción=%q falló duración=%s error=%q", action, time.Since(started).Round(time.Millisecond), err)
+		if action == "command" {
+			c.Response().Header().Set("Cache-Control", "no-store")
+			return c.JSON(http.StatusBadRequest, map[string]string{"message": err.Error(), "output": output})
+		}
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error()).SetInternal(err)
 	}
 	c.Logger().Infof("EchoLink local: acción=%q proceso finalizado duración=%s", action, time.Since(started).Round(time.Millisecond))
@@ -389,7 +394,7 @@ func (h *Handler) executeEchoLinkAction(c echo.Context) error {
 
 func echoLinkLogAction(action string) string {
 	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "connect", "disconnect", "ban", "ban-list", "unban", "mute", "unmute", "message", "retry-list", "retry-cancel", "permanent-list":
+	case "connect", "disconnect", "ban", "ban-list", "unban", "mute", "unmute", "message", "command", "retry-list", "retry-cancel", "permanent-list":
 		return strings.ToLower(strings.TrimSpace(action))
 	default:
 		return "inválida"
@@ -459,6 +464,16 @@ func (h *Handler) profileEchoLinkAction(c echo.Context) error {
 		defer response.Body.Close()
 		if response.StatusCode != http.StatusOK {
 			c.Logger().Errorf("EchoLink remoto: perfil=%q acción=%q HTTP=%d duración=%s", profile.ID, logAction, response.StatusCode, time.Since(started).Round(time.Millisecond))
+			if logAction == "command" && response.StatusCode == http.StatusBadRequest {
+				var result struct {
+					Message string `json:"message"`
+					Output  string `json:"output"`
+				}
+				if err := json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&result); err == nil && result.Message != "" {
+					c.Response().Header().Set("Cache-Control", "no-store")
+					return c.JSON(http.StatusBadGateway, result)
+				}
+			}
 			return echo.NewHTTPError(http.StatusBadGateway, "El sitio remoto no pudo ejecutar la acción").SetInternal(fmt.Errorf("estado HTTP %d", response.StatusCode))
 		}
 		c.Logger().Infof("EchoLink remoto: perfil=%q acción=%q HTTP=%d duración=%s", profile.ID, logAction, response.StatusCode, time.Since(started).Round(time.Millisecond))

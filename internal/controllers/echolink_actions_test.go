@@ -86,6 +86,33 @@ func TestEchoLinkBanCommandsAndInputValidation(t *testing.T) {
 	}
 }
 
+func TestEchoLinkConsoleCommand(t *testing.T) {
+	command := filepath.Join(t.TempDir(), "tlbcmd")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	service := NewReflectorService(ReflectorConfig{EchoLinkCommand: command})
+	for _, line := range []string{"users -c", ".USERS -c"} {
+		output, err := service.ExecuteEchoLinkAction(context.Background(), EchoLinkActionRequest{Action: "command", Command: line})
+		if err != nil || output != "users\n-c" {
+			t.Errorf("command %q: output=%q error=%v", line, output, err)
+		}
+	}
+	if strings.Contains(logs.String(), "users") || strings.Contains(logs.String(), "-c") {
+		t.Fatalf("command or result leaked to logs: %s", logs.String())
+	}
+	for _, line := range []string{"", "users; shutdown", "users\nshutdown", "users\t-T", ".admin secret",
+		"sysop secret", "tlbcmd users", "-h", "connect W1AW", "disconnect ALL", "quote .disconnect ALL", "chat on"} {
+		if _, err := service.ExecuteEchoLinkAction(context.Background(), EchoLinkActionRequest{Action: "command", Command: line}); err == nil {
+			t.Errorf("accepted command %q", line)
+		}
+	}
+}
+
 func TestEchoLinkActionRejectsNonzeroProtocolCode(t *testing.T) {
 	command := filepath.Join(t.TempDir(), "tlbcmd")
 	if err := os.WriteFile(command, []byte("#!/bin/sh\nprintf 'tlbcmd Version 0.56\\n200003\\nStation not found.\\n'\nexit 67\n"), 0700); err != nil {

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"ameriboard/internal/monitoring"
 
@@ -353,10 +354,12 @@ type EchoLinkActionRequest struct {
 	Callsign  string `json:"callsign"`
 	IP        string `json:"ip"`
 	Message   string `json:"message"`
+	Command   string `json:"command"`
 	Permanent bool   `json:"permanent"`
 }
 
 var echoLinkTargetPattern = regexp.MustCompile(`^[A-Za-z0-9*][A-Za-z0-9*./:_-]{0,127}$`)
+var echoLinkCommandNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
 const echoLinkAlreadyConnected = 200006
 
@@ -431,6 +434,27 @@ func (s *ReflectorService) ExecuteEchoLinkAction(parent context.Context, request
 			return "", errors.New("el mensaje debe contener hasta 900 bytes y no puede incluir punto y coma ni saltos de línea")
 		}
 		args = append(args, "message", message)
+	case "command":
+		line := strings.TrimSpace(request.Command)
+		if line == "" || len(request.Command) > 900 || strings.Contains(request.Command, ";") || strings.IndexFunc(request.Command, unicode.IsControl) >= 0 {
+			return "", errors.New("el comando debe contener hasta 900 bytes y no puede incluir punto y coma ni caracteres de control")
+		}
+		commandParts := strings.Fields(line)
+		commandParts[0] = strings.TrimPrefix(commandParts[0], ".")
+		name := strings.ToLower(commandParts[0])
+		if !echoLinkCommandNamePattern.MatchString(name) {
+			return "", errors.New("nombre de comando EchoLink inválido")
+		}
+		switch name {
+		case "tlbcmd":
+			return "", errors.New("escribe el comando sin tlbcmd")
+		case "connect", "disconnect":
+			return "", errors.New("usa las acciones de conexión o desconexión para mantener las conexiones permanentes")
+		case "admin", "sysop", "quote", "chat":
+			return "", errors.New("este comando no está disponible en la consola")
+		}
+		commandParts[0] = name
+		args = append(args, commandParts...)
 	case "retry-list":
 		return s.echoLinkRetryList(), nil
 	case "permanent-list":
@@ -488,7 +512,7 @@ func (s *ReflectorService) runEchoLinkCommand(parent context.Context, action, na
 }
 
 func echoLinkDiagnosticOutput(action, output string, configuredArgs []string, request EchoLinkActionRequest) string {
-	if action == "message" {
+	if action == "message" || action == "command" {
 		return "[omitida para proteger el mensaje]"
 	}
 	if len(configuredArgs) > 0 {

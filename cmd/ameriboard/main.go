@@ -121,7 +121,7 @@ func run() error {
 	sites.SetEchoLinkActionExecutor(func(ctx context.Context, action profiles.EchoLinkAction) (string, error) {
 		return reflector.ExecuteEchoLinkAction(ctx, controllers.EchoLinkActionRequest{
 			Action: action.Action, Callsign: action.Callsign, IP: action.IP, Message: action.Message,
-			Permanent: action.Permanent,
+			Command: action.Command, Permanent: action.Permanent,
 		})
 	})
 	sites.SetMainSettings(mainSettings, func(settings profiles.MainSettings) {

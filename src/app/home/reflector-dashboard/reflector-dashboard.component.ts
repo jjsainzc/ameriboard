@@ -60,6 +60,7 @@ export class ReflectorDashboardComponent implements OnInit {
   readonly actionDialogStation = signal('');
   readonly actionDialogAction = signal('');
   readonly actionDialogInput = signal('');
+  readonly commandOutput = signal('');
   readonly actionDialogIp = signal('');
   readonly actionDialogPermanent = signal(false);
   readonly bannedStations = signal<string[]>([]);
@@ -309,6 +310,7 @@ export class ReflectorDashboardComponent implements OnInit {
     this.actionDialogAction.set(action);
     this.actionDialogStation.set(station);
     this.actionDialogInput.set(action === 'ban' ? station : '');
+    this.commandOutput.set('');
     this.actionDialogIp.set('');
     this.actionDialogPermanent.set(false);
     this.echolinkActionError.set('');
@@ -335,6 +337,8 @@ export class ReflectorDashboardComponent implements OnInit {
       body['callsign'] = station;
     } else if (action === 'message') {
       body['message'] = this.actionDialogInput();
+    } else if (action === 'command') {
+      body['command'] = this.actionDialogInput();
     }
     this.executeEchoLinkAction(action, String(body['callsign'] ?? ''), body, dialog);
   }
@@ -348,6 +352,7 @@ export class ReflectorDashboardComponent implements OnInit {
     }
     this.echolinkActionNotice.set('');
     this.echolinkActionError.set('');
+    if (action === 'command') { this.commandOutput.set(''); }
     const profileId = this.selectedProfileId();
     const url = this.echoLinkActionUrl(profileId);
     const payload = body ?? { action, callsign };
@@ -373,6 +378,8 @@ export class ReflectorDashboardComponent implements OnInit {
           if (action === 'connect' || action === 'disconnect') {
             this.echolinkActionNotice.set(action === 'connect' && body?.['permanent'] === true
               ? response.output ?? '' : '');
+          } else if (action === 'command') {
+            this.commandOutput.set(formatEchoLinkActionOutput(response.output ?? '') || 'El comando no devolvió resultados.');
           } else {
             this.echolinkActionNotice.set(formatEchoLinkActionOutput(response.output ?? '') || 'Acción ejecutada.');
           }
@@ -381,7 +388,7 @@ export class ReflectorDashboardComponent implements OnInit {
           } else if (action === 'retry-cancel') {
             this.loadPendingRetries();
           } else {
-            if (action !== 'connect') { dialog?.close(); }
+            if (action !== 'connect' && action !== 'command') { dialog?.close(); }
           }
           this.reflectorService.refresh();
         },
@@ -390,6 +397,9 @@ export class ReflectorDashboardComponent implements OnInit {
           this.pendingEchoLinkAction.set(null);
           if (this.handleExpiredAdmin(error)) { return; }
           this.echolinkActionError.set(this.actionErrorMessage(error, 'No se pudo ejecutar la acción de EchoLink.'));
+          if (action === 'command' && error instanceof HttpErrorResponse && typeof error.error?.output === 'string') {
+            this.commandOutput.set(formatEchoLinkActionOutput(error.error.output));
+          }
         }
       });
   }

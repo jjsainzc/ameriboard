@@ -376,6 +376,7 @@
                 <button type="button" class="btn-dark" data-icon="💬" (click)="openEchoLinkAction(actionDialog, 'message')">Mensaje</button>
                 <button type="button" class="btn-dark" data-icon="⛔" (click)="openEchoLinkAction(actionDialog, 'ban-list')">Lista de baneados</button>
                 <button type="button" class="btn-dark" data-icon="⏳" (click)="openEchoLinkAction(actionDialog, 'retry-list')">Conexiones permanentes</button>
+                <button type="button" class="btn-dark" data-icon="⌨" (click)="openEchoLinkAction(actionDialog, 'command')">Comandos</button>
               </div>
             </details>
           }
@@ -512,8 +513,8 @@
       <button type="button" class="btn-dark" data-icon="✕" (click)="legendDialog.close()">Cerrar</button>
     </dialog>
     <dialog #actionDialog class="echolink-action-dialog"
-      [class.permanent-connections-dialog]="actionDialogAction() === 'retry-list'" aria-labelledby="echolink-action-title">
-      <h2 id="echolink-action-title">{{ actionDialogAction() === 'retry-list' ? 'Conexiones permanentes' : 'Acción' }}</h2>
+      [class.permanent-connections-dialog]="actionDialogAction() === 'retry-list' || actionDialogAction() === 'command'" aria-labelledby="echolink-action-title">
+      <h2 id="echolink-action-title">{{ actionDialogAction() === 'retry-list' ? 'Conexiones permanentes' : actionDialogAction() === 'command' ? 'Comandos EchoLink' : 'Acción' }}</h2>
       @if (echolinkActionError()) { <p class="echolink-action-error" role="alert">{{ echolinkActionError() }}</p> }
       @if (echolinkActionNotice()) { <p role="status">{{ echolinkActionNotice() }}</p> }
       @if (actionDialogAction() === 'ban-list') {
@@ -585,6 +586,38 @@
           <input [value]="actionDialogInput()" (input)="actionDialogInput.set($any($event.target).value)" />
         </label>
         <button type="button" class="btn-dark btn-dark-primary" data-icon="➤" (click)="submitEchoLinkAction(actionDialog)" [disabled]="echolinkActionBusy() || !actionDialogInput()">Enviar</button>
+      } @else if (actionDialogAction() === 'command') {
+        <p>Escribe un solo comando; no incluyas <code>tlbcmd</code>. El punto inicial es opcional.</p>
+        <form (submit)="$event.preventDefault(); submitEchoLinkAction(actionDialog)">
+          <label>Comando
+            <input autocomplete="off" maxlength="900" [value]="actionDialogInput()"
+              (input)="actionDialogInput.set($any($event.target).value)" />
+          </label>
+          <button type="submit" class="btn-dark btn-dark-primary" data-icon="➤" [disabled]="echolinkActionBusy() || !actionDialogInput().trim()">Ejecutar</button>
+        </form>
+        @if (echolinkActionBusy()) { <p role="status">Ejecutando comando...</p> }
+        @if (commandOutput()) {
+          <h3>Resultado</h3>
+          <pre class="echolink-command-output" role="status">{{ commandOutput() }}</pre>
+        }
+        <details class="echolink-command-help">
+          <summary>Ayuda de comandos</summary>
+          <p>Las opciones entre corchetes son opcionales; reemplaza los valores entre &lt; &gt;. No necesitas introducir la contraseña de sysop.</p>
+          <ul>
+            <li><code>users [-c] [-t] [-T] [-v]</code>: lista conexiones y sus atributos; las opciones muestran duración, actividad u orden.</li>
+            <li><code>admins</code>: lista administradores y operadores conectados.</li>
+            <li><code>busy [on | off | status]</code>: controla el estado ocupado de la conferencia.</li>
+            <li><code>mute</code>: consulta estaciones silenciadas; <code>mute &lt;indicativo&gt;</code> y <code>unmute &lt;indicativo&gt;</code> controlan su audio.</li>
+            <li><code>monitor &lt;indicativo&gt;</code> / <code>monitor disable &lt;indicativo&gt;</code>: activa o desactiva el modo monitor.</li>
+            <li><code>lurk [enable | disable | &lt;indicativo&gt;]</code> / <code>delurk &lt;indicativo&gt;</code>: controla la escucha silenciosa.</li>
+            <li><code>allow list</code>, <code>allow add &lt;indicativo&gt;</code>, <code>allow delete &lt;indicativo&gt;</code>: consulta o modifica la lista de acceso.</li>
+            <li><code>dns list</code> / <code>dns refresh</code>: consulta o actualiza la caché DNS.</li>
+            <li><code>info [texto]</code>: consulta o cambia la información anunciada; <code>refresh</code> actualiza el directorio.</li>
+            <li><code>pausetime [segundos]</code> / <code>belchfilter [segundos]</code>: consulta o ajusta los tiempos de la conferencia.</li>
+            <li><code>rehash</code>: vuelve a cargar la configuración. <code>shutdown</code> detiene theLinkBox.</li>
+          </ul>
+          <p>Para conectar o desconectar usa las acciones de la tabla: así se gestionan los reintentos permanentes. Los comandos de autenticación, <code>quote</code> y <code>chat</code> no están disponibles en esta ventana.</p>
+        </details>
       }
       <button type="button" class="btn-dark" data-icon="✕" (click)="actionDialog.close()">Cerrar</button>
     </dialog>

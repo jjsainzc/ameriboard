@@ -406,6 +406,25 @@
   li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .35rem 0; }
 }
 
+.echolink-command-output {
+  max-height: 16rem;
+  overflow: auto;
+  padding: .75rem;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.echolink-command-help {
+  margin: 1rem 0;
+  font-size: .875rem;
+
+  summary { cursor: pointer; }
+  li { margin: .4rem 0; }
+}
+
 .permanent-connections-dialog {
   width: min(42rem, 95vw);
   max-height: 90vh;

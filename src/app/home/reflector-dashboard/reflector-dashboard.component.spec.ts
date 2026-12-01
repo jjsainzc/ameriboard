@@ -6,6 +6,56 @@ import { parseBannedStations, ReflectorDashboardComponent } from './reflector-da
 import { ReflectorService } from '../../core/services/reflector.service';
 
 describe('ReflectorDashboardComponent', () => {
+  it('keeps command results and errors in the EchoLink dialog for local and remote sites', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorDashboardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ReflectorDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush([]);
+    http.expectOne(request => request.url.endsWith('/api/profiles')).flush([]);
+    const status = {
+      header: { title: 'Test', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+      stats: { ysfConnectedNow: 0, ysfTx24h: 0, dmrTx24h: 0, stations24h: 0 },
+      echolinkAvailable: true, echolinkConnectedList: []
+    };
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush(status);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const dialog = root.querySelector('#echolink-action-title')!.closest('dialog') as HTMLDialogElement;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+    const button = Array.from(root.querySelectorAll('[aria-labelledby="echolink-title"] .admin-menu button'))
+      .find(item => item.textContent?.trim() === 'Comandos') as HTMLButtonElement;
+    button.click();
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('No necesitas introducir la contraseña de sysop');
+    const input = dialog.querySelector('input') as HTMLInputElement;
+    input.value = 'users -c';
+    input.dispatchEvent(new Event('input'));
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    const request = http.expectOne(req => req.url.endsWith('/api/admin/echolink/action'));
+    expect(request.request.body).toEqual({ action: 'command', command: 'users -c' });
+    request.flush({ output: 'tlbcmd Version 0.56\n0\nW1AW\nK1ABC' });
+    http.expectOne(req => req.url.endsWith('/api/reflector-status')).flush(status);
+    fixture.detectChanges();
+    expect(dialog.querySelector('pre')?.textContent).toContain('W1AW\nK1ABC');
+    expect(dialog.close).not.toHaveBeenCalled();
+
+    fixture.componentInstance.selectedProfileId.set('remote');
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    const remote = http.expectOne(req => req.url.endsWith('/api/profiles/remote/echolink/action'));
+    remote.flush({ message: 'Comando falló', output: '200003\nStation not found' }, { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Comando falló');
+    expect(dialog.querySelector('pre')?.textContent).toContain('Station not found');
+    expect(dialog.close).not.toHaveBeenCalled();
+    fixture.destroy();
+    http.verify();
+  });
+
   it('shows the NXDN connected count only when the reflector is available', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],
@@ -635,7 +685,7 @@ describe('ReflectorDashboardComponent', () => {
       dialog.close = vi.fn();
       const globalMenu = panel.querySelector('.admin-menu')!;
       const buttons = Array.from(globalMenu.querySelectorAll('button'));
-      expect(buttons.map(button => button.textContent?.trim())).toEqual(['Conectar', 'Mensaje', 'Lista de baneados', 'Conexiones permanentes']);
+      expect(buttons.map(button => button.textContent?.trim())).toEqual(['Conectar', 'Mensaje', 'Lista de baneados', 'Conexiones permanentes', 'Comandos']);
       (globalMenu as HTMLDetailsElement).open = true;
       globalMenu.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect((globalMenu as HTMLDetailsElement).open).toBe(true);

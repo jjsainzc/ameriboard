@@ -165,6 +165,18 @@ generales permiten conectar, enviar mensajes y consultar la lista de baneados
 para desbanear indicativos. Los mensajes no admiten punto y coma ni saltos de
 línea, para evitar que se interpreten como comandos adicionales.
 
+En **Opciones → Comandos**, los administradores pueden escribir un comando
+de theLinkBox sin anteponer `tlbcmd` (el punto inicial es opcional), consultar
+la ayuda y ver el resultado o error en la misma ventana. Se acepta un comando
+por solicitud, sin punto y coma ni saltos de línea. La ventana no admite
+`admin`, `sysop`, `quote` ni `chat`; para conectar o desconectar se usan las
+acciones existentes, que mantienen coherentes las conexiones permanentes.
+No es necesario introducir la contraseña de sysop en esta ventana. No se deben
+introducir contraseñas: los argumentos de procesos pueden ser
+visibles en el servidor. Algunos comandos modifican o detienen el servicio;
+comprueba sus efectos antes de ejecutarlos. El texto y la respuesta de los
+comandos introducidos en esta ventana no se registran en el log.
+
 Al conectar se puede marcar **Permanente**. Ameriboard guarda hasta 32 destinos
 en `echolink-permanent.json` dentro de `--state-dir`, los supervisa y los
 restaura al reiniciar. Si un destino no está registrado en theLinkBox,
