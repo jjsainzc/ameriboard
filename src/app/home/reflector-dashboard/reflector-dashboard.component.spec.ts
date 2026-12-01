@@ -362,11 +362,11 @@ describe('ReflectorDashboardComponent', () => {
     const root = fixture.nativeElement as HTMLElement;
     const ysf = root.querySelector('.ysf-section') as HTMLDetailsElement;
     const pysf = root.querySelector('.pysf-section') as HTMLDetailsElement;
-    expect(ysf.querySelector('summary')?.textContent).toContain('EC ECUADOR');
+    expect(ysf.querySelector('.panel-header h2')?.textContent).toContain('EC ECUADOR');
     expect(ysf.querySelector('summary')?.textContent).toContain('74002');
     expect(ysf.querySelector('summary')?.textContent).toContain('C4FM');
     expect(ysf.querySelector('summary')?.textContent).toContain('42000');
-    expect(pysf.querySelector('summary')?.textContent).toContain('EC QUITO');
+    expect(pysf.querySelector('.panel-header h2')?.textContent).toContain('EC QUITO');
     expect(pysf.querySelector('summary')?.textContent).toContain('74001');
     expect(pysf.querySelector('summary')?.textContent).toContain('YSF ROOM C4FM');
     expect(pysf.querySelector('summary')?.textContent).toContain('42001');
@@ -1035,7 +1035,7 @@ describe('ReflectorDashboardComponent', () => {
     fixture.nativeElement.querySelector('.echolink-actions [aria-haspopup="dialog"]').click();
     expect(show).toHaveBeenCalledOnce();
     expect(Array.from(dialog.querySelectorAll('tbody th')).map(cell => cell.textContent?.trim()))
-      .toEqual(['A', 'a', 'B', 'C', 'c', 'F', 'f', 'K', 'L', 'M', 'm', 'P', 'R', 'S', 'T', 'u', 'x', '*', '0', '1', '!']);
+      .toEqual(['A', 'a', 'B', 'C', 'c', 'F', 'f', 'I', 'K', 'L', 'M', 'm', 'P', 'R', 'S', 'T', 'u', 'x', '*', '0', '1', '!']);
     dialog.querySelector('button')?.click();
     expect(close).toHaveBeenCalledOnce();
     fixture.destroy();
