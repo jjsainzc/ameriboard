@@ -358,7 +358,7 @@
     </details>
     }
 
-    @if (d.echolinkAvailable || echolinkAdmin()) {
+    @if (d.echolinkAvailable) {
     <details class="dashboard-section echolink-section" open>
       <summary class="dashboard-section-summary"><span>EchoLink</span></summary>
     <section class="echolink-grid" aria-label="Actividad EchoLink">
@@ -384,7 +384,6 @@
       </div>
       @if (echolinkActionError()) { <p class="echolink-action-feedback echolink-action-error" role="alert">{{ echolinkActionError() }}</p> }
       @if (echolinkActionNotice()) { <p class="echolink-action-feedback" role="status">{{ echolinkActionNotice() }}</p> }
-      @if (!d.echolinkAvailable) { <p class="echolink-action-feedback" role="status">EchoLink no está disponible; se seguirán intentando las conexiones permanentes.</p> }
       @if (d.echolinkUptime !== '—') {
         <div class="echolink-uptime mono">{{ d.echolinkUptime }}</div>
       }

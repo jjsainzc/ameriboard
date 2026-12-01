@@ -138,8 +138,10 @@ transmisión más reciente de cada indicativo.
 Cuando falta una fuente, el dashboard oculta sus tablas y tarjetas sin mostrar
 avisos; las demás fuentes continúan funcionando. Los últimos escuchados YSF
 pueden mostrarse con datos del log DVSwitch, aun sin el log del reflector YSF.
-Si EchoLink no está disponible se ocultan ambas tablas, pero se conserva el
-historial guardado. Las estaciones conectadas se consultan con `users -T`
+Si TLB no está en ejecución o EchoLink no está disponible se ocultan todas sus
+tarjetas, tablas, tiempo de actividad y menús, también para administradores,
+pero se conserva el historial guardado. Reaparecen en el siguiente sondeo que
+confirme disponibilidad. Las estaciones conectadas se consultan con `users -T`
 para mostrar primero la de transmisión más reciente en cada sondeo.
 Su leyenda de atributos está disponible junto a la
 tabla cuando EchoLink responde. El dashboard también conserva los últimos

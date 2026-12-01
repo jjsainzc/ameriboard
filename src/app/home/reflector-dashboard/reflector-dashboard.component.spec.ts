@@ -689,7 +689,41 @@ describe('ReflectorDashboardComponent', () => {
     http.verify();
   });
 
-  it('lets an administrator inspect and remove permanent connections while EchoLink is unavailable', async () => {
+  it('hides every EchoLink card for administrators when TLB stops and restores them when available', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorDashboardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ReflectorDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush([]);
+    http.expectOne(request => request.url.endsWith('/api/profiles')).flush([]);
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush({
+      header: { title: 'Test', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+      stats: { ysfConnectedNow: 0, ysfTx24h: 0, dmrTx24h: 0, stations24h: 0 },
+      ysfAvailable: true,
+      echolinkAvailable: false,
+      echolinkUptime: 'Server Uptime 1 day',
+      echolinkLastHeard: [{ callsign: 'TEST', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '3m' }]
+    });
+    const root = fixture.nativeElement as HTMLElement;
+    const service = TestBed.inject(ReflectorService);
+    for (const available of [false, true, false]) {
+      service.data.set({ ...service.data()!, echolinkAvailable: available });
+      fixture.detectChanges();
+      expect(root.querySelectorAll('.echolink-kpi').length).toBe(available ? 1 : 0);
+      expect(root.querySelectorAll('.echolink-grid > .panel-card').length).toBe(available ? 2 : 0);
+      expect(root.querySelectorAll('.echolink-section, .echolink-uptime, .echolink-legend, .echolink-action-dialog').length)
+        .toBe(available ? 4 : 0);
+      expect(root.querySelector('.ysf-section')).not.toBeNull();
+      expect(service.data()!.echolinkLastHeard).toHaveLength(1);
+    }
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('lets an administrator inspect and remove permanent connections while EchoLink is available', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
@@ -702,12 +736,11 @@ describe('ReflectorDashboardComponent', () => {
     const status = {
       header: { title: 'Test', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
       stats: { ysfConnectedNow: 0, ysfTx24h: 0, dmrTx24h: 0, stations24h: 0 },
-      echolinkAvailable: false
+      echolinkAvailable: true
     };
     http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush(status);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain('EchoLink no está disponible');
     const dialog = root.querySelector('#echolink-action-title')!.closest('dialog') as HTMLDialogElement;
     dialog.showModal = vi.fn();
     dialog.close = vi.fn();
