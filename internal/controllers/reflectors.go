@@ -188,10 +188,36 @@ type YSFStation24h struct {
 }
 
 type YSFConnectedNow struct {
-	Callsign string `json:"callsign"`
-	IP       string `json:"ip"`
-	Type     string `json:"type"`
-	Since    string `json:"since"`
+	Callsign     string `json:"callsign"`
+	IP           string `json:"ip"`
+	Type         string `json:"type"`
+	Since        string `json:"since"`
+	LastActivity string `json:"lastActivity,omitempty"`
+}
+
+func enrichYSFStationsWithActivity(connected []YSFConnectedNow, heard []TXEntry) []YSFConnectedNow {
+	latest := make(map[string]time.Time)
+	for i := range heard {
+		if !heard[i].timestamp.IsZero() {
+			if heard[i].RxTime == "" {
+				heard[i].RxTime = heard[i].timestamp.Format("02/01/2006 15:04:05")
+			}
+			key := strings.ToUpper(strings.TrimSpace(heard[i].Callsign))
+			if previous, exists := latest[key]; !exists || heard[i].timestamp.After(previous) {
+				latest[key] = heard[i].timestamp
+			}
+		}
+	}
+
+	for i := range connected {
+		key := strings.ToUpper(strings.TrimSpace(connected[i].Callsign))
+		if timestamp, exists := latest[key]; exists {
+			connected[i].LastActivity = timestamp.Format("02/01/2006 15:04:05")
+			connected[i].Since = connected[i].LastActivity
+		}
+	}
+
+	return connected
 }
 
 type YSFReflectorInfo struct {
@@ -832,6 +858,7 @@ func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now ti
 
 	result.Connected = connected
 	result.LastHeard = limitUniqueTX(tx, len(tx))
+	result.Connected = enrichYSFStationsWithActivity(result.Connected, result.LastHeard)
 	return result
 }
 
@@ -1362,6 +1389,9 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		}
 	}
 
+	ysfLastTX := limitUniqueTX(ysfTX, len(ysfTX))
+	currentSnapshotList = enrichYSFStationsWithActivity(currentSnapshotList, ysfLastTX)
+
 	resp := DashboardStatusResponse{
 		DVSwitchTitle:    cfg.DVSwitchTitle,
 		NXDNTitle:        cfg.NXDNTitle,
@@ -1384,7 +1414,7 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 			DVSwitchTx24h:   len(dvSwitchTX),
 			Stations24h:     len(uniqueCallsigns),
 		},
-		YSFLastTX:             limitUniqueTX(ysfTX, len(ysfTX)),
+		YSFLastTX:             ysfLastTX,
 		DMRLastTX:             limitUniqueTX(dmrTX, 25),
 		DVSwitchLastTX:        dvSwitchTX,
 		DMRActive24h:          dmrActiveList,

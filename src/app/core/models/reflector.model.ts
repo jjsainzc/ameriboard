@@ -3,10 +3,12 @@ export interface YsfStation {
   ip: string;
   gateway: string;
   since: string;
+  lastActivity?: string;
 }
 
 export interface YsfActivity {
   time: string;
+  rxTime?: string;
   callsign: string;
   target: string;
   gateway: string;

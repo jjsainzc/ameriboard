@@ -50,8 +50,8 @@ interface BackendStatusRaw {
     available?: boolean;
     tg?: string;
     port?: string;
-    connected?: Array<{ callsign: string; ip: string; type: string; since: string }> | null;
-    lastHeard?: Array<{ callsign: string; duration: string; ago: string; target?: string; gateway?: string }> | null;
+    connected?: Array<{ callsign: string; ip: string; type: string; since: string; lastActivity?: string }> | null;
+    lastHeard?: Array<{ callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string }> | null;
   } | null;
   dvSwitchBridges?: DVSwitchBridge[] | null;
   ysfReflectorInfo?: { available?: boolean; id?: string; name?: string; description?: string; port?: string } | null;
@@ -61,16 +61,16 @@ interface BackendStatusRaw {
     name?: string;
     description?: string;
     port?: string;
-    connected?: Array<{ callsign: string; ip: string; type: string; since: string }> | null;
-    lastHeard?: Array<{ callsign: string; duration: string; ago: string; target?: string; gateway?: string }> | null;
+    connected?: Array<{ callsign: string; ip: string; type: string; since: string; lastActivity?: string }> | null;
+    lastHeard?: Array<{ callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string }> | null;
   } | null;
-  ysfLastTx?: Array<{ callsign: string; duration: string; ago: string; target?: string; gateway?: string }> | null;
+  ysfLastTx?: Array<{ callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string }> | null;
   dmrLastTx?: Array<{ callsign: string; duration: string; ago: string; dmrId?: string; talkgroup?: string }> | null;
   dvSwitchLastTx?: Array<{
     rxTime: string; mode: string; callsign: string; name: string; target: string;
     source: string; duration: string; loss: string; ber: string;
   }> | null;
-  ysfConnectedList?: Array<{ callsign: string; ip: string; type: string; since: string }> | null;
+  ysfConnectedList?: Array<{ callsign: string; ip: string; type: string; since: string; lastActivity?: string }> | null;
   combined24h?: Array<{
     time: string;
     mode: string;
@@ -190,11 +190,13 @@ export class ReflectorService {
       callsign: item.callsign,
       ip: item.ip,
       gateway: stationType(item.type, item.ip),
-      since: item.since
+      since: item.since,
+      lastActivity: item.lastActivity
     }));
 
     const ysfLastHeard: YsfActivity[] = this.uniqueLastHeard(raw.ysfLastTx ?? []).map((tx) => ({
       time: tx.ago,
+      rxTime: tx.rxTime,
       callsign: tx.callsign,
       target: tx.target || '—',
       gateway: tx.gateway || '—',
@@ -254,10 +256,12 @@ export class ReflectorService {
           callsign: station.callsign,
           ip: station.ip,
           gateway: stationType(station.type, station.ip),
-          since: station.since
+          since: station.since,
+          lastActivity: station.lastActivity
         })),
         lastHeard: this.uniqueLastHeard(raw.pysfReflector?.lastHeard ?? []).map(tx => ({
           time: tx.ago,
+          rxTime: tx.rxTime,
           callsign: tx.callsign,
           target: tx.target || '—',
           gateway: tx.gateway || '—',
@@ -270,10 +274,11 @@ export class ReflectorService {
         tg: raw.nxdnReflector?.tg?.trim() || '—',
         port: raw.nxdnReflector?.port?.trim() || '—',
         connected: (raw.nxdnReflector?.connected ?? []).map(station => ({
-          callsign: station.callsign, ip: station.ip, gateway: stationType(station.type, station.ip), since: station.since
+          callsign: station.callsign, ip: station.ip, gateway: stationType(station.type, station.ip),
+          since: station.since, lastActivity: station.lastActivity
         })),
         lastHeard: this.uniqueLastHeard(raw.nxdnReflector?.lastHeard ?? []).map(tx => ({
-          time: tx.ago, callsign: tx.callsign, target: tx.target || '—',
+          time: tx.ago, rxTime: tx.rxTime, callsign: tx.callsign, target: tx.target || '—',
           gateway: tx.gateway || '—', duration: tx.duration, loss: '—'
         }))
       },

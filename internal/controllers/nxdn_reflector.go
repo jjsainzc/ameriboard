@@ -199,6 +199,7 @@ func readNXDNReflectorStatus(iniPath, logDir string, now time.Time) (NXDNReflect
 	})
 	sort.SliceStable(lastHeard, func(i, j int) bool { return lastHeard[i].timestamp.After(lastHeard[j].timestamp) })
 	result.LastHeard = limitUniqueTX(lastHeard, len(lastHeard))
+	result.Connected = enrichYSFStationsWithActivity(result.Connected, result.LastHeard)
 	result.Available = true
 	return result, nil
 }

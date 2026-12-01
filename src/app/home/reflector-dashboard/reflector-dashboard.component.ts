@@ -6,7 +6,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ReflectorService, SiteProfile } from '../../core/services/reflector.service';
-import { EchoLinkStation } from '../../core/models/reflector.model';
+import { EchoLinkStation, YsfActivity, YsfStation } from '../../core/models/reflector.model';
 import { TablePagination, TablePaginationComponent } from '../../shared/table-pagination/table-pagination.component';
 
 interface EchoLinkPermanentConnection {
@@ -64,11 +64,23 @@ export class ReflectorDashboardComponent implements OnInit {
   readonly actionDialogPermanent = signal(false);
   readonly bannedStations = signal<string[]>([]);
   readonly pendingRetries = signal<EchoLinkPermanentConnection[]>([]);
-  readonly ysfConnectedPages = new TablePagination(computed(() => this.data()?.ysfConnected ?? []));
+  readonly ysfConnectedPages = new TablePagination(computed(() =>
+    this.sortStationsByActivity(this.data()?.ysfConnected ?? [], this.data()?.ysfLastHeard ?? [])
+  ));
   readonly ysfLastHeardPages = new TablePagination(computed(() => this.data()?.ysfLastHeard ?? []));
-  readonly pysfConnectedPages = new TablePagination(computed(() => this.data()?.pysfReflector?.connected ?? []));
+  readonly pysfConnectedPages = new TablePagination(computed(() =>
+    this.sortStationsByActivity(
+      this.data()?.pysfReflector?.connected ?? [],
+      this.data()?.pysfReflector?.lastHeard ?? []
+    )
+  ));
   readonly pysfLastHeardPages = new TablePagination(computed(() => this.data()?.pysfReflector?.lastHeard ?? []));
-  readonly nxdnConnectedPages = new TablePagination(computed(() => this.data()?.nxdnReflector?.connected ?? []));
+  readonly nxdnConnectedPages = new TablePagination(computed(() =>
+    this.sortStationsByActivity(
+      this.data()?.nxdnReflector?.connected ?? [],
+      this.data()?.nxdnReflector?.lastHeard ?? []
+    )
+  ));
   readonly nxdnLastHeardPages = new TablePagination(computed(() => this.data()?.nxdnReflector?.lastHeard ?? []));
   readonly echolinkConnectedPages = new TablePagination(computed(() => this.data()?.echolinkConnected ?? []));
   readonly pendingEchoLinkStationVisible = computed(() =>
@@ -111,6 +123,40 @@ export class ReflectorDashboardComponent implements OnInit {
     { code: '1', meaning: 'Usa el protocolo RTP.' },
     { code: '!', meaning: 'Versión antigua de theBridge que envía paquetes SDES con una extensión privada "txt".' }
   ];
+
+  private sortStationsByActivity(stations: YsfStation[], activities: YsfActivity[]): YsfStation[] {
+    const activityByCallsign = new Map<string, YsfActivity>();
+    for (const activity of activities) {
+      const callsign = activity.callsign.trim().toUpperCase();
+      if (callsign && !activityByCallsign.has(callsign)) {
+        activityByCallsign.set(callsign, activity);
+      }
+    }
+
+    return stations.map(station => {
+      const activity = activityByCallsign.get(station.callsign.trim().toUpperCase());
+      return {
+        ...station,
+        lastActivity: station.lastActivity || activity?.rxTime || station.since
+      };
+    }).sort((a, b) => {
+      const rankA = activityByCallsign.has(a.callsign.trim().toUpperCase()) ? 0 : 1;
+      const rankB = activityByCallsign.has(b.callsign.trim().toUpperCase()) ? 0 : 1;
+      if (rankA !== rankB) {
+        return rankA - rankB;
+      }
+      if (rankA === 0) {
+        const activityIndexA = activities.findIndex(item =>
+          item.callsign.trim().toUpperCase() === a.callsign.trim().toUpperCase()
+        );
+        const activityIndexB = activities.findIndex(item =>
+          item.callsign.trim().toUpperCase() === b.callsign.trim().toUpperCase()
+        );
+        return activityIndexA - activityIndexB;
+      }
+      return a.callsign.localeCompare(b.callsign);
+    });
+  }
 
   ngOnInit(): void {
     this.reflectorService.selectProfile('');

@@ -154,7 +154,7 @@ describe('ReflectorDashboardComponent', () => {
     const tables = fixture.nativeElement.querySelectorAll('table') as NodeListOf<HTMLTableElement>;
     expect(tables).toHaveLength(8);
     expect(Array.from(tables[0].querySelectorAll('thead th'), th => th.textContent?.trim()))
-      .toEqual(['Indicativo', 'IP', 'Tipo', 'Última lectura']);
+      .toEqual(['Indicativo', 'IP', 'Tipo', 'Fecha de última actividad']);
     expect(Array.from(tables[1].querySelectorAll('thead th'), th => th.textContent?.trim()))
       .toEqual(['Hace', 'Indicativo', 'Destino', 'Gateway', 'Duración', 'Pérdida']);
     const nxdnSection = fixture.nativeElement.querySelector('.nxdn-section') as HTMLDetailsElement;
