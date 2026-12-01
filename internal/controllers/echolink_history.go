@@ -14,6 +14,7 @@ import (
 
 type EchoLinkLastHeard struct {
 	Callsign       string    `json:"callsign"`
+	Node           string    `json:"node,omitempty"`
 	DisconnectedAt time.Time `json:"disconnectedAt"`
 	Duration       string    `json:"duration"`
 }
@@ -25,6 +26,7 @@ type echoLinkHistoryFile struct {
 
 type echoLinkActiveSession struct {
 	Callsign    string    `json:"callsign"`
+	Node        string    `json:"node,omitempty"`
 	ConnectedAt time.Time `json:"connectedAt"`
 }
 
@@ -56,10 +58,14 @@ func (s *echoLinkHistoryStore) Observe(stations []EchoLinkStation, now time.Time
 
 	changed := false
 	for key, station := range current {
-		if _, exists := state.Active[key]; !exists {
+		if active, exists := state.Active[key]; !exists {
 			state.Active[key] = echoLinkActiveSession{
-				Callsign: station.User, ConnectedAt: now,
+				Callsign: station.User, Node: station.Node, ConnectedAt: now,
 			}
+			changed = true
+		} else if station.Node != "" && active.Node != station.Node {
+			active.Node = station.Node
+			state.Active[key] = active
 			changed = true
 		}
 	}
@@ -72,7 +78,7 @@ func (s *echoLinkHistoryStore) Observe(stations []EchoLinkStation, now time.Time
 			duration = 0
 		}
 		state.LastHeard[key] = EchoLinkLastHeard{
-			Callsign: active.Callsign, DisconnectedAt: now,
+			Callsign: active.Callsign, Node: active.Node, DisconnectedAt: now,
 			Duration: formatEchoLinkDuration(duration),
 		}
 		delete(state.Active, key)
@@ -94,6 +100,31 @@ func (s *echoLinkHistoryStore) Read() ([]EchoLinkLastHeard, error) {
 	state, err := s.read()
 	if err != nil {
 		return nil, err
+	}
+	return echoLinkHistoryRows(state.LastHeard), nil
+}
+
+func (s *echoLinkHistoryStore) BackfillNodes(lookup func(string) string) ([]EchoLinkLastHeard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	changed := false
+	for key, entry := range state.LastHeard {
+		if entry.Node == "" {
+			if node := lookup(entry.Callsign); node != "" {
+				entry.Node = node
+				state.LastHeard[key] = entry
+				changed = true
+			}
+		}
+	}
+	if changed {
+		if err := s.write(state); err != nil {
+			return echoLinkHistoryRows(state.LastHeard), err
+		}
 	}
 	return echoLinkHistoryRows(state.LastHeard), nil
 }

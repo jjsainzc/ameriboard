@@ -95,7 +95,7 @@ export class ReflectorDashboardComponent implements OnInit {
     );
   });
   readonly echolinkLastHeardPages = new TablePagination(computed(() => this.data()?.echolinkLastHeard ?? []), station => [
-    station.callsign, station.duration, station.disconnectedAt,
+    station.callsign, station.node ?? '', station.duration, station.disconnectedAt,
     new DatePipe('en-US').transform(station.disconnectedAt, 'dd/MM/yyyy HH:mm:ss') ?? ''
   ]);
   readonly dvSwitchPages = new TablePagination(computed(() => this.data()?.dvSwitchLastHeard ?? []), undefined, true);

@@ -103,6 +103,7 @@ type ReflectorConfig struct {
 	DMRLogDir             string
 	EchoLinkCommand       string
 	EchoLinkHistoryFile   string
+	EchoLinkNodesFile     string
 	EchoLinkPermanentFile string
 	BridgeConfigDir       string
 	Monitoring            *monitoring.Options
@@ -112,6 +113,7 @@ type ReflectorService struct {
 	mu               sync.RWMutex
 	cfg              ReflectorConfig
 	echoLinkHistory  *echoLinkHistoryStore
+	echoLinkNodes    *echoLinkNodeDirectory
 	retryMu          sync.Mutex
 	echoLinkActionMu sync.Mutex
 	retries          map[string]*echoLinkRetry
@@ -250,6 +252,7 @@ type EchoLinkStation struct {
 	Number    string `json:"number"`
 	User      string `json:"user"`
 	Attribute string `json:"attribute"`
+	Node      string `json:"node,omitempty"`
 }
 
 type CombinedActivity24h struct {
@@ -1353,6 +1356,11 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 	if options.EchoLink {
 		var echoLinkErr error
 		echoLinkConnected, echoLinkUptime, echoLinkAvailable, echoLinkErr = readEchoLinkStatus(c.Request().Context(), cfg.EchoLinkCommand)
+		if s.echoLinkNodes != nil {
+			for i := range echoLinkConnected {
+				echoLinkConnected[i].Node = s.echoLinkNodes.node(echoLinkConnected[i].User)
+			}
+		}
 		if echoLinkErr != nil && !errors.Is(echoLinkErr, os.ErrNotExist) && !errors.Is(echoLinkErr, exec.ErrNotFound) {
 			c.Logger().Errorf("No se puede consultar EchoLink: %v", echoLinkErr)
 			if !echoLinkAvailable {
@@ -1365,6 +1373,9 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 				echoLinkLastHeard, historyErr = s.echoLinkHistory.Observe(echoLinkConnected, now)
 			} else {
 				echoLinkLastHeard, historyErr = s.echoLinkHistory.Read()
+			}
+			if historyErr == nil && s.echoLinkNodes != nil {
+				echoLinkLastHeard, historyErr = s.echoLinkHistory.BackfillNodes(s.echoLinkNodes.node)
 			}
 			if historyErr != nil {
 				c.Logger().Errorf("No se puede actualizar el historial de EchoLink: %v", historyErr)

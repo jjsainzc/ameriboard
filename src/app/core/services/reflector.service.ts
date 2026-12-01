@@ -228,10 +228,12 @@ export class ReflectorService {
     const echolinkConnected: EchoLinkStation[] = (raw.echolinkConnectedList ?? []).map((station) => ({
       number: station.number,
       user: station.user,
-      attribute: station.attribute
+      attribute: station.attribute,
+      node: station.node
     }));
     const echolinkLastHeard: EchoLinkLastHeard[] = (raw.echolinkLastHeard ?? []).map((entry) => ({
       callsign: entry.callsign,
+      node: entry.node,
       disconnectedAt: entry.disconnectedAt,
       duration: entry.duration
     }));

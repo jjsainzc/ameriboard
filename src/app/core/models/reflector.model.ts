@@ -41,10 +41,12 @@ export interface EchoLinkStation {
   number: string;
   user: string;
   attribute: string;
+  node?: string;
 }
 
 export interface EchoLinkLastHeard {
   callsign: string;
+  node?: string;
   disconnectedAt: string;
   duration: string;
 }

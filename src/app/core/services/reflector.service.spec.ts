@@ -60,8 +60,8 @@ describe('ReflectorService', () => {
         rxTime: '23/11/2026 09:58:17', mode: 'DMR', callsign: 'TEST1', name: '—', target: 'TG 9',
         source: 'Net', duration: '1.0', loss: '—', ber: '—'
       }],
-      echolinkConnectedList: [{ number: '1', user: 'W2LRC-R', attribute: 'T' }],
-      echolinkLastHeard: [{ callsign: 'KQ4HPI-R', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }],
+      echolinkConnectedList: [{ number: '1', user: 'W2LRC-R', attribute: 'T', node: '12345' }],
+      echolinkLastHeard: [{ callsign: 'KQ4HPI-R', node: '67890', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }],
       echolinkUptime: 'tlbcmd Version 0.56\r\n0\r\nServer Uptime: 10 days'
     });
     expect(service.data()?.stats).toEqual({
@@ -89,9 +89,9 @@ describe('ReflectorService', () => {
         source: 'Net', duration: '1.0', loss: '—', ber: '—'
       }
     ]);
-    expect(service.data()?.echolinkConnected).toEqual([{ number: '1', user: 'W2LRC-R', attribute: 'T' }]);
+    expect(service.data()?.echolinkConnected).toEqual([{ number: '1', user: 'W2LRC-R', attribute: 'T', node: '12345' }]);
     expect(service.data()?.echolinkLastHeard).toEqual([
-      { callsign: 'KQ4HPI-R', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }
+      { callsign: 'KQ4HPI-R', node: '67890', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '2m 5s' }
     ]);
     expect(service.data()?.echolinkUptime).toBe('tlbcmd Version 0.56\r\nServer Uptime: 10 days');
     expect(service.error()).toBeNull();

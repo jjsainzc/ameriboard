@@ -147,12 +147,14 @@ describe('ReflectorDashboardComponent', () => {
         { rxTime: '11-23 04:56:25', mode: 'DMR', callsign: 'TEST6', name: '—', target: 'TG 368', source: 'LNet', duration: '2.7', loss: '—', ber: '—' }
       ],
       echolinkAvailable: true,
-      echolinkConnectedList: [{ number: '1', user: 'TEST1', attribute: 'T' }],
-      echolinkLastHeard: [{ callsign: 'TEST2', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '3m 10s' }]
+      echolinkConnectedList: [{ number: '1', user: 'TEST1', attribute: 'T', node: '12345' }],
+      echolinkLastHeard: [{ callsign: 'TEST2', node: '67890', disconnectedAt: '2026-11-23T09:00:00-05:00', duration: '3m 10s' }]
     });
     fixture.detectChanges();
     const tables = fixture.nativeElement.querySelectorAll('table') as NodeListOf<HTMLTableElement>;
     expect(tables).toHaveLength(8);
+    expect(fixture.nativeElement.querySelector('[aria-labelledby="echolink-title"] td[data-label="Nodo"]').textContent.trim()).toBe('12345');
+    expect(fixture.nativeElement.querySelector('[aria-labelledby="echolink-history-title"] td[data-label="Nodo"]').textContent.trim()).toBe('67890');
     expect(Array.from(tables[0].querySelectorAll('thead th'), th => th.textContent?.trim()))
       .toEqual(['Indicativo', 'IP', 'Tipo', 'Fecha de última actividad']);
     expect(Array.from(tables[1].querySelectorAll('thead th'), th => th.textContent?.trim()))

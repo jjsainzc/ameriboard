@@ -98,10 +98,22 @@ func run() error {
 		BridgeCall:           cfg.BridgeCall, YSFLogDir: cfg.YSFLogDir, DMRLogDir: cfg.DMRLogDir,
 		EchoLinkCommand:       cfg.EchoLinkCommand,
 		EchoLinkHistoryFile:   filepath.Join(*stateDir, "echolink-history.json"),
+		EchoLinkNodesFile:     filepath.Join(*stateDir, "echolink_nodes.json"),
 		EchoLinkPermanentFile: filepath.Join(*stateDir, "echolink-permanent.json"),
 		BridgeConfigDir:       "/opt",
 		Monitoring:            mainSettings.Monitoring,
 	})
+	nodesCtx, stopNodes := context.WithCancel(context.Background())
+	nodesDone, nodesErr := reflector.StartEchoLinkNodeRefresh(nodesCtx)
+	if nodesErr != nil {
+		log.Printf("No se pudo cargar el catálogo de nodos EchoLink: %v", nodesErr)
+	}
+	defer func() {
+		stopNodes()
+		if nodesDone != nil {
+			<-nodesDone
+		}
+	}()
 	if err := reflector.RestoreEchoLinkConnections(); err != nil {
 		return fmt.Errorf("restaurar conexiones permanentes de EchoLink: %w", err)
 	}

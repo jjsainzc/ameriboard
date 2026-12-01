@@ -147,6 +147,15 @@ sesión en `echolink-history.json` dentro de `--state-dir` (por defecto
 5 segundos; la duración se cuenta desde la primera lectura que observó la
 conexión. El archivo conserva el inicio de sesiones activas para continuar el
 cálculo si se reinicia el servicio.
+Las tablas de conectados y últimos escuchados incluyen el número de nodo cuando
+está disponible. Ameriboard consulta el mismo directorio público de EchoLink
+que `scripts/get_echolink_data.sh` al iniciarse y cada 15 minutos mientras
+EchoLink está habilitado. Guarda el catálogo acumulado en `echolink_nodes.json`
+dentro de `--state-dir`, conservando los indicativos que ya no están conectados.
+Los registros anteriores del historial se completan cuando se conoce el nodo;
+si no se conoce, se muestra «—». Un fallo de descarga se registra y mantiene
+el último catálogo guardado. El archivo generado manualmente por el script es
+una instantánea, no debe sobrescribir el catálogo acumulado.
 
 Tras iniciar sesión como administrador con el botón **Admin**, el menú
 **Administración** permite gestionar sitios o cerrar sesión. En la tabla de

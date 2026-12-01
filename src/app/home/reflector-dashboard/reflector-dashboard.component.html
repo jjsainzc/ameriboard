@@ -394,6 +394,7 @@
             <tr>
               <th>#</th>
               <th>Usuario</th>
+              <th>Nodo</th>
               <th>Atributo</th>
               @if (echolinkAdmin()) { <th>Acciones</th> }
             </tr>
@@ -404,6 +405,7 @@
                 <tr class="echolink-connecting" aria-busy="true">
                   <td data-label="#" class="mono">—</td>
                   <td data-label="Usuario" class="callsign">{{ pending.callsign }}</td>
+                  <td data-label="Nodo" class="mono">—</td>
                   <td data-label="Atributo" class="mono">Conectando...</td>
                   @if (echolinkAdmin()) { <td data-label="Acciones"></td> }
                 </tr>
@@ -414,6 +416,7 @@
                 <tr class="echolink-connecting" aria-busy="true">
                   <td data-label="#" class="mono">—</td>
                   <td data-label="Usuario" class="callsign">{{ pending.callsign }}</td>
+                  <td data-label="Nodo" class="mono">—</td>
                   <td data-label="Atributo" class="mono">Conectando...</td>
                   @if (echolinkAdmin()) { <td data-label="Acciones"></td> }
                 </tr>
@@ -426,6 +429,7 @@
                 [attr.aria-busy]="pendingStationAction(station.user) ? 'true' : null">
                 <td data-label="#" class="mono">{{ station.number }}</td>
                 <td data-label="Usuario" class="callsign">{{ station.user }}</td>
+                <td data-label="Nodo" class="mono">{{ station.node || '—' }}</td>
                 <td data-label="Atributo" class="mono">{{ pendingStationAction(station.user) === 'connect' ? 'Conectando...' : pendingStationAction(station.user) === 'disconnect' ? 'Desconectando...' : station.attribute || '—' }}</td>
                 @if (echolinkAdmin()) {
                   <td data-label="Acciones" class="echolink-row-actions">
@@ -450,7 +454,7 @@
             } @empty {
               @if (pendingEchoLinkAction()?.action !== 'connect' && visiblePendingPermanentConnections().length === 0) {
               <tr>
-                <td [attr.colspan]="echolinkAdmin() ? 4 : 3" class="empty-msg">{{ echolinkConnectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay nodos EchoLink conectados' }}</td>
+                <td [attr.colspan]="echolinkAdmin() ? 5 : 4" class="empty-msg">{{ echolinkConnectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay nodos EchoLink conectados' }}</td>
               </tr>
               }
             }
@@ -470,6 +474,7 @@
           <thead>
             <tr>
               <th>Indicativo</th>
+              <th>Nodo</th>
               <th>Última desconexión</th>
               <th>Duración</th>
             </tr>
@@ -478,12 +483,13 @@
             @for (station of echolinkLastHeardPages.rows(); track station.callsign) {
               <tr>
                 <td data-label="Indicativo" class="callsign">{{ station.callsign }}</td>
+                <td data-label="Nodo" class="mono">{{ station.node || '—' }}</td>
                 <td data-label="Última desconexión" class="mono">{{ station.disconnectedAt | date:'dd/MM/yyyy HH:mm:ss' }}</td>
                 <td data-label="Duración" class="mono">{{ station.duration }}</td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="3" class="empty-msg">{{ echolinkLastHeardPages.search() ? 'Sin resultados para la búsqueda' : 'Aún no hay desconexiones registradas.' }}</td>
+                <td colspan="4" class="empty-msg">{{ echolinkLastHeardPages.search() ? 'Sin resultados para la búsqueda' : 'Aún no hay desconexiones registradas.' }}</td>
               </tr>
             }
           </tbody>
