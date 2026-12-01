@@ -156,8 +156,11 @@ está disponible. Ameriboard consulta el mismo directorio público de EchoLink
 que `scripts/get_echolink_data.sh` al iniciarse y cada 15 minutos mientras
 EchoLink está habilitado. Guarda el catálogo acumulado en `echolink_nodes.json`
 dentro de `--state-dir`, conservando los indicativos que ya no están conectados.
-Los registros anteriores del historial se completan cuando se conoce el nodo;
-si no se conoce, se muestra «—». Un fallo de descarga se registra y mantiene
+Después de cada actualización del catálogo se completan y guardan los números
+que faltan en el historial, aunque no haya un navegador abierto o TLB esté
+detenido. No se reemplazan los números existentes ni se modifican las fechas o
+duraciones. Si no se conoce el nodo, se muestra «—» y se vuelve a comprobar en
+la siguiente actualización. Un fallo de descarga se registra y mantiene
 el último catálogo guardado. El archivo generado manualmente por el script es
 una instantánea, no debe sobrescribir el catálogo acumulado.
 

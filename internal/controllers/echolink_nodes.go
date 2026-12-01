@@ -252,6 +252,18 @@ func (d *echoLinkNodeDirectory) refresh(ctx context.Context, client *http.Client
 	return nil
 }
 
+func (s *ReflectorService) refreshEchoLinkNodes(ctx context.Context, client *http.Client, url string) error {
+	if err := s.echoLinkNodes.refresh(ctx, client, url); err != nil {
+		return err
+	}
+	if s.echoLinkHistory != nil {
+		if _, err := s.echoLinkHistory.BackfillNodes(s.echoLinkNodes.node); err != nil {
+			return fmt.Errorf("completar números del historial EchoLink: %w", err)
+		}
+	}
+	return nil
+}
+
 // StartEchoLinkNodeRefresh loads the existing catalog and refreshes it until ctx is canceled.
 func (s *ReflectorService) StartEchoLinkNodeRefresh(ctx context.Context) (<-chan struct{}, error) {
 	d, err := newEchoLinkNodeDirectory(s.cfg.EchoLinkNodesFile)
@@ -270,8 +282,8 @@ func (s *ReflectorService) StartEchoLinkNodeRefresh(ctx context.Context) (<-chan
 			enabled := monitoring.Resolve(s.cfg.Monitoring).EchoLink
 			s.mu.RUnlock()
 			if enabled {
-				if err := d.refresh(ctx, client, echoLinkDirectoryURL); err != nil && ctx.Err() == nil {
-					log.Printf("No se pudo actualizar el catálogo de nodos EchoLink: %v", err)
+				if err := s.refreshEchoLinkNodes(ctx, client, echoLinkDirectoryURL); err != nil && ctx.Err() == nil {
+					log.Printf("No se pudo completar la actualización de nodos EchoLink: %v", err)
 				}
 			}
 			select {

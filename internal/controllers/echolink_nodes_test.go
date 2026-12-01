@@ -110,6 +110,85 @@ func TestEchoLinkDirectoryRefreshPreservesHistory(t *testing.T) {
 	}
 }
 
+func TestEchoLinkDirectoryRefreshBackfillsSavedHistoryWithoutStatusRequests(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history.json")
+	service := NewReflectorService(ReflectorConfig{EchoLinkHistoryFile: path})
+	directory, err := newEchoLinkNodeDirectory(filepath.Join(dir, "echolink_nodes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.echoLinkNodes = directory
+	now := time.Now().UTC().Truncate(time.Second)
+	stations := []EchoLinkStation{{User: "w1aw-r"}, {User: "K1ABC"}, {User: "KNOWN", Node: "777"}}
+	if _, err := service.echoLinkHistory.Observe(stations, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.echoLinkHistory.Observe(nil, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+	for _, step := range []struct {
+		rows string
+		want map[string]string
+	}{
+		{
+			`<tr><td>W1AW-R</td><td>Quito</td><td>ON</td><td>12:00</td><td>123</td></tr>
+			<tr><td>KNOWN</td><td>Elsewhere</td><td>ON</td><td>12:00</td><td>999</td></tr>`,
+			map[string]string{"w1aw-r": "123", "K1ABC": "", "KNOWN": "777"},
+		},
+		{
+			`<tr><td>K1ABC</td><td>Lima</td><td>ON</td><td>12:15</td><td>456</td></tr>`,
+			map[string]string{"w1aw-r": "123", "K1ABC": "456", "KNOWN": "777"},
+		},
+	} {
+		body = `<table><tr><th>Call</th><th>Location</th><th>Status</th><th>Time</th><th>Node</th></tr>` + step.rows + `</table>`
+		if err := service.refreshEchoLinkNodes(context.Background(), server.Client(), server.URL); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := newEchoLinkHistoryStore(path).Read()
+		if err != nil || len(rows) != len(step.want) {
+			t.Fatalf("reloaded history: %+v, %v", rows, err)
+		}
+		for _, row := range rows {
+			if row.Node != step.want[row.Callsign] || !row.DisconnectedAt.Equal(now.Add(time.Minute)) || row.Duration != "1m 0s" {
+				t.Fatalf("history changed or node not persisted: %+v", row)
+			}
+		}
+	}
+}
+
+func TestEchoLinkDirectoryRefreshReportsHistoryBackfillErrors(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history.json")
+	if err := os.WriteFile(path, []byte("invalid-history"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	service := NewReflectorService(ReflectorConfig{EchoLinkHistoryFile: path})
+	directory, err := newEchoLinkNodeDirectory(filepath.Join(dir, "echolink_nodes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.echoLinkNodes = directory
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<table><tr><th>Call</th><th>Location</th><th>Status</th><th>Time</th><th>Node</th></tr>
+		<tr><td>W1AW</td><td>Quito</td><td>ON</td><td>12:00</td><td>123</td></tr></table>`))
+	}))
+	defer server.Close()
+	if err := service.refreshEchoLinkNodes(context.Background(), server.Client(), server.URL); err == nil ||
+		!strings.Contains(err.Error(), "historial EchoLink") {
+		t.Fatalf("history backfill error not reported: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "invalid-history" {
+		t.Fatalf("failed backfill overwrote history: %q, %v", data, err)
+	}
+}
+
 func TestEchoLinkNodeNumbersInStatusAndHistory(t *testing.T) {
 	dir := t.TempDir()
 	command := filepath.Join(dir, "tlbcmd")
