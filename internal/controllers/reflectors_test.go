@@ -566,23 +566,25 @@ func TestReflectorAvailabilityRequiresMatchingRunningProcesses(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
 	for _, tt := range []struct {
-		name, cppState, pythonState, serviceState, pid string
-		wantCPP, wantPython                            bool
+		name, cppState, pythonState, serviceState, pid, pythonName string
+		wantCPP, wantPython                                        bool
 	}{
-		{"both running", "S", "S", "active", "456", true, true},
-		{"C++ only", "S", "", "inactive", "0", true, false},
-		{"pYSF only", "", "S", "active", "456", false, true},
-		{"both stopped", "Z", "S", "inactive", "0", false, false},
-		{"C++ service is not pYSF", "S", "", "active", "123", true, false},
-		{"zombie pYSF", "", "Z", "active", "456", false, false},
-		{"suspended C++", "T", "", "inactive", "0", false, false},
-		{"suspended pYSF", "", "T", "active", "456", false, false},
+		{"both running", "S", "S", "active", "456", "python3", true, true},
+		{"C++ only", "S", "", "inactive", "0", "python3", true, false},
+		{"pYSF only", "", "S", "active", "456", "python3", false, true},
+		{"both stopped", "Z", "S", "inactive", "0", "python3", false, false},
+		{"C++ service is not pYSF", "S", "", "active", "123", "python3", true, false},
+		{"zombie pYSF", "", "Z", "active", "456", "python3", false, false},
+		{"suspended C++", "T", "", "inactive", "0", "python3", false, false},
+		{"suspended pYSF", "", "T", "active", "456", "python3", false, false},
+		{"direct shebang launch", "", "S", "active", "456", "YSFReflector", false, true},
+		{"both running with shebang", "S", "S", "active", "456", "YSFReflector", true, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
 			for _, proc := range []struct{ pid, name, state, cmdline string }{
 				{"123", "YSFReflector", tt.cppState, "/usr/local/bin/YSFReflector\x00"},
-				{"456", "python3", tt.pythonState, "/usr/bin/python3\x00/opt/pysfreflector/YSFReflector\x00"},
+				{"456", tt.pythonName, tt.pythonState, "/usr/bin/python3\x00/opt/pysfreflector/YSFReflector\x00"},
 			} {
 				if proc.state == "" {
 					continue

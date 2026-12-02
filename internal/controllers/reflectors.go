@@ -816,7 +816,16 @@ func cppYSFReflectorActive(root string) (bool, error) {
 			continue
 		}
 		if strings.EqualFold(name, "YSFReflector") && reflectorProcessRunning(state) {
-			return true, nil
+			python, err := isPYSFReflectorProcess(root, entry.Name())
+			if err != nil {
+				if readErr == nil {
+					readErr = err
+				}
+				continue
+			}
+			if !python {
+				return true, nil
+			}
 		}
 	}
 	return false, readErr
@@ -855,16 +864,20 @@ func isPYSFReflectorActive(parent context.Context, serviceName, processRoot stri
 	if n == 0 {
 		return false, nil
 	}
-	name, state, err := readProcessStatus(processRoot, pid)
+	_, state, err := readProcessStatus(processRoot, pid)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if !strings.HasPrefix(strings.ToLower(name), "python") || !reflectorProcessRunning(state) {
+	if !reflectorProcessRunning(state) {
 		return false, nil
 	}
+	return isPYSFReflectorProcess(processRoot, pid)
+}
+
+func isPYSFReflectorProcess(processRoot, pid string) (bool, error) {
 	args, err := os.ReadFile(filepath.Join(processRoot, pid, "cmdline"))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -872,7 +885,11 @@ func isPYSFReflectorActive(parent context.Context, serviceName, processRoot stri
 	if err != nil {
 		return false, err
 	}
-	for _, arg := range strings.Split(string(args), "\x00") {
+	fields := strings.Split(string(args), "\x00")
+	if !strings.HasPrefix(strings.ToLower(filepath.Base(fields[0])), "python") {
+		return false, nil
+	}
+	for _, arg := range fields[1:] {
 		name := strings.ToLower(filepath.Base(arg))
 		if name == "ysfreflector" || name == "pysfreflector.py" {
 			return true, nil

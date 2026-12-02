@@ -380,7 +380,7 @@ describe('ReflectorDashboardComponent', () => {
     http.verify();
   });
 
-  it('shows separate connected cards for running C++ and pYSF reflectors', async () => {
+  it('sums running C++ and pYSF connections in one card and hides it when neither is active', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
@@ -400,26 +400,31 @@ describe('ReflectorDashboardComponent', () => {
     });
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const cppCount = () => root.querySelector('.ysf-connected-kpi .kpi-value')?.textContent?.trim();
-    const pythonCount = () => root.querySelector('.pysf-connected-kpi .kpi-value')?.textContent?.trim();
-    expect(cppCount()).toBe('5');
-    expect(pythonCount()).toBe('4');
+    const count = () => root.querySelector('.ysf-connected-kpi .kpi-value')?.textContent?.trim();
+    expect(count()).toBe('9');
+    expect(root.querySelectorAll('.kpi-card.border-cyan')).toHaveLength(1);
+    expect(root.querySelector('.ysf-connected-kpi .kpi-label')?.textContent).toBe('CONECTADOS YSF AHORA');
 
     const service = TestBed.inject(ReflectorService);
     const data = service.data()!;
     service.data.set({ ...data, pysfReflector: { ...data.pysfReflector, available: false } });
     fixture.detectChanges();
-    expect(cppCount()).toBe('5');
-    expect(pythonCount()).toBeUndefined();
+    expect(count()).toBe('5');
     expect(root.querySelector('.ysf-section')).not.toBeNull();
     expect(root.querySelector('.pysf-section')).toBeNull();
 
     service.data.set({ ...data, ysfAvailable: false, ysfTrafficAvailable: false, dmrAvailable: false });
     fixture.detectChanges();
-    expect(cppCount()).toBeUndefined();
-    expect(pythonCount()).toBe('4');
+    expect(count()).toBe('4');
     expect(root.querySelector('.ysf-section')).toBeNull();
     expect(root.querySelector('.pysf-section')).not.toBeNull();
+
+    service.data.set({
+      ...service.data()!,
+      pysfReflector: { ...data.pysfReflector, connected: [] }
+    });
+    fixture.detectChanges();
+    expect(count()).toBe('0');
 
     service.data.set({
       ...data, ysfAvailable: false, ysfTrafficAvailable: false, dmrAvailable: false,

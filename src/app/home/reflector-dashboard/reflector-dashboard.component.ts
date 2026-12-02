@@ -48,6 +48,11 @@ export class ReflectorDashboardComponent implements OnInit {
   readonly data = this.reflectorService.data;
   readonly error = this.reflectorService.error;
   readonly loading = this.reflectorService.loading;
+  readonly ysfConnectedCount = computed(() => {
+    const data = this.data();
+    return (data?.ysfAvailable ? data.ysfConnected.length : 0)
+      + (data?.pysfReflector.available ? data.pysfReflector.connected.length : 0);
+  });
   readonly profiles = signal<SiteProfile[]>([]);
   readonly profilesError = signal('');
   readonly echolinkAdmin = signal(false);

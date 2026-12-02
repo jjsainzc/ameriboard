@@ -118,10 +118,14 @@ el proceso YSF en un socket UDP; de lo contrario se muestra `—`. Para pYSF se
 busca el INI en el `ExecStart` del servicio configurado y, si no se encuentra,
 se usa `pysf_reflector_config`; de él se leen nombre, ID, descripción, puerto y
 ruta de logs.
-Las secciones y tarjetas del reflector C++ y de pYSF son independientes.
+Las secciones del reflector C++ y de pYSF son independientes. Una sola tarjeta
+«CONECTADOS YSF AHORA» suma las conexiones de los reflectores activos y se oculta
+si ninguno está activo.
 El C++ requiere un proceso `YSFReflector` activo y logs legibles; pYSF requiere
-que el servicio configurado esté activo y su proceso principal sea el programa
-Python del reflector. Los logs antiguos o un servicio C++ no activan pYSF.
+que el servicio configurado esté activo y su proceso principal ejecute el programa
+Python del reflector. Se reconoce también el arranque directo mediante su
+shebang, aunque Linux nombre el proceso `YSFReflector` en vez de `python3`.
+Los logs antiguos o un servicio C++ no activan pYSF.
 Para NXDN se lee el TG de `/etc/NXDNReflector.ini` y los registros
 `/var/log/NXDNReflector-YYYY-MM-DD.log` o `/var/log/NXDNReflector.log`.
 El usuario del servicio necesita acceso de lectura. La sección aparece cuando
@@ -270,8 +274,9 @@ pYSF), NXDN, EchoLink y DVSwitch. Las modalidades desactivadas no se consultan
 ni se muestran. Las instalaciones y perfiles existentes mantienen todas
 activadas por defecto. El registro compartido de MMDVM se sigue leyendo para
 obtener tráfico YSF cuando YSF está activo, aunque DVSwitch esté desactivado.
-Las tarjetas y la sección del reflector YSF C++ solo se muestran cuando está
-activo y su registro está disponible, aunque exista tráfico YSF en MMDVM.
+La sección del reflector YSF C++ solo se muestra cuando está activo y su registro
+está disponible, aunque exista tráfico YSF en MMDVM. La tarjeta superior YSF
+incluye también pYSF cuando está activo.
 
 Para añadir un sitio remoto, introduce su URL HTTP o HTTPS y su contraseña de
 administrador. Si la URL solo contiene el host, se añade automáticamente
