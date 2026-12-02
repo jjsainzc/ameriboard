@@ -120,10 +120,11 @@ type ReflectorService struct {
 	retries          map[string]*echoLinkRetry
 	retryInterval    time.Duration
 	retryStorageErr  error
+	processRoot      string
 }
 
 func NewReflectorService(cfg ReflectorConfig) *ReflectorService {
-	service := &ReflectorService{cfg: cfg, retries: make(map[string]*echoLinkRetry), retryInterval: echoLinkRetryInterval}
+	service := &ReflectorService{cfg: cfg, retries: make(map[string]*echoLinkRetry), retryInterval: echoLinkRetryInterval, processRoot: "/proc"}
 	if cfg.EchoLinkHistoryFile != "" {
 		service.echoLinkHistory = newEchoLinkHistoryStore(cfg.EchoLinkHistoryFile)
 	}
@@ -445,10 +446,15 @@ func (s *ReflectorService) ExecuteEchoLinkAction(parent context.Context, request
 	}
 	switch action {
 	case "node-search":
-		if s.echoLinkNodes == nil {
-			return "", errors.New("el catálogo de nodos EchoLink no está disponible")
+		directory := s.echoLinkNodes
+		if directory == nil {
+			var err error
+			directory, err = newEchoLinkNodeDirectory(s.cfg.EchoLinkNodesFile)
+			if err != nil {
+				return "", err
+			}
 		}
-		result, err := s.echoLinkNodes.search(request.Query)
+		result, err := directory.searchWithFallback(parent, request.Query)
 		if err != nil {
 			return "", err
 		}
@@ -761,12 +767,118 @@ func readPYSFReflectorINI(path string) pysfINI {
 	return info
 }
 
-func isPYSFReflectorActive(serviceName string) bool {
+func readProcessStatus(root, pid string) (string, string, error) {
+	data, err := os.ReadFile(filepath.Join(root, pid, "status"))
+	if err != nil {
+		return "", "", err
+	}
+	var name, state string
+	for _, line := range strings.Split(string(data), "\n") {
+		if value, ok := strings.CutPrefix(line, "Name:"); ok {
+			name = strings.TrimSpace(value)
+		} else if value, ok := strings.CutPrefix(line, "State:"); ok {
+			fields := strings.Fields(value)
+			if len(fields) > 0 {
+				state = fields[0]
+			}
+		}
+	}
+	if name == "" || state == "" {
+		return "", "", errors.New("estado de proceso incompleto")
+	}
+	return name, state, nil
+}
+
+func reflectorProcessRunning(state string) bool {
+	switch state {
+	case "Z", "X", "x", "T", "t":
+		return false
+	default:
+		return true
+	}
+}
+
+func cppYSFReflectorActive(root string) (bool, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return false, err
+	}
+	var readErr error
+	for _, entry := range entries {
+		if _, err := strconv.Atoi(entry.Name()); err != nil {
+			continue
+		}
+		name, state, err := readProcessStatus(root, entry.Name())
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) && readErr == nil {
+				readErr = err
+			}
+			continue
+		}
+		if strings.EqualFold(name, "YSFReflector") && reflectorProcessRunning(state) {
+			return true, nil
+		}
+	}
+	return false, readErr
+}
+
+func isPYSFReflectorActive(parent context.Context, serviceName, processRoot string) (bool, error) {
 	if strings.TrimSpace(serviceName) == "" {
 		serviceName = "ysfreflector"
 	}
 	serviceName = strings.TrimSuffix(strings.TrimSpace(serviceName), ".service")
-	return exec.Command("systemctl", "is-active", "--quiet", serviceName+".service").Run() == nil
+	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", "show", "--property=ActiveState", "--property=MainPID", serviceName+".service")
+	output, err := cmd.Output()
+	if err != nil {
+		return false, fmt.Errorf("consultar servicio pYSF: %w", err)
+	}
+	var pid, activeState string
+	for _, line := range strings.Split(string(output), "\n") {
+		if value, ok := strings.CutPrefix(line, "MainPID="); ok {
+			pid = strings.TrimSpace(value)
+		} else if value, ok := strings.CutPrefix(line, "ActiveState="); ok {
+			activeState = strings.TrimSpace(value)
+		}
+	}
+	if activeState == "" {
+		return false, errors.New("estado de servicio pYSF inválido")
+	}
+	if activeState != "active" {
+		return false, nil
+	}
+	n, err := strconv.Atoi(pid)
+	if err != nil || n < 0 {
+		return false, errors.New("PID de servicio pYSF inválido")
+	}
+	if n == 0 {
+		return false, nil
+	}
+	name, state, err := readProcessStatus(processRoot, pid)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !strings.HasPrefix(strings.ToLower(name), "python") || !reflectorProcessRunning(state) {
+		return false, nil
+	}
+	args, err := os.ReadFile(filepath.Join(processRoot, pid, "cmdline"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, arg := range strings.Split(string(args), "\x00") {
+		name := strings.ToLower(filepath.Base(arg))
+		if name == "ysfreflector" || name == "pysfreflector.py" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func findPYSFReflectorUnit(serviceName string) string {
@@ -811,7 +923,7 @@ func readPYSFReflectorUnitIni(unitPath string) string {
 	return ""
 }
 
-func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now time.Time) PYSFReflectorData {
+func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now time.Time, processRoot string) PYSFReflectorData {
 	result := PYSFReflectorData{}
 	unitPath := findPYSFReflectorUnit(cfg.PYSFReflectorService)
 	iniPath := readPYSFReflectorUnitIni(unitPath)
@@ -822,7 +934,11 @@ func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now ti
 		iniPath = "/opt/pysfreflector/pysfreflector.ini"
 	}
 	ini := readPYSFReflectorINI(iniPath)
-	if !isPYSFReflectorActive(cfg.PYSFReflectorService) {
+	active, err := isPYSFReflectorActive(parent, cfg.PYSFReflectorService, processRoot)
+	if err != nil {
+		log.Printf("pYSF: no se pudo comprobar el servicio: %v", err)
+	}
+	if !active {
 		return result
 	}
 	if ini.ID == "" && ini.Name == "" && ini.Port == "" {
@@ -1007,6 +1123,14 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 			warnings = append(warnings, "No se pueden leer todos los logs YSF")
 			c.Logger().Errorf("No se puede abrir el log YSF: %v", err)
 			continue
+		}
+		if ysfAvailable {
+			active, err := cppYSFReflectorActive(s.processRoot)
+			if err != nil {
+				c.Logger().Errorf("No se pudo comprobar el proceso del reflector YSF C++: %v", err)
+				warnings = append(warnings, "No se pudo comprobar el reflector YSF C++.")
+			}
+			ysfAvailable = active
 		}
 		scanner := bufio.NewScanner(f)
 		for scanner.Scan() {
@@ -1474,7 +1598,8 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 	var pysfReflector PYSFReflectorData
 	if options.YSF {
 		ysfReflectorInfo = readYSFReflectorInfo(cfg.YSFReflectorConfig)
-		pysfReflector = readPYSFReflectorStatus(c.Request().Context(), cfg, now)
+		ysfReflectorInfo.Available = ysfAvailable
+		pysfReflector = readPYSFReflectorStatus(c.Request().Context(), cfg, now, s.processRoot)
 	}
 	var nxdnReflector NXDNReflectorData
 	if options.NXDN {

@@ -16,6 +16,19 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
+func testReflectorProcess(t *testing.T, name, state string) string {
+	t.Helper()
+	root := t.TempDir()
+	path := filepath.Join(root, "123")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "status"), []byte("Name:\t"+name+"\nState:\t"+state+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 func TestMonitoringSelectionSkipsDisabledSources(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now().UTC()
@@ -39,6 +52,7 @@ func TestMonitoringSelectionSkipsDisabledSources(t *testing.T) {
 	service := NewReflectorService(ReflectorConfig{
 		YSFLogDir: dir, DMRLogDir: dir, EchoLinkCommand: command, BridgeConfigDir: dir, Monitoring: &disabled,
 	})
+	service.processRoot = testReflectorProcess(t, "YSFReflector", "S")
 	e := echo.New()
 	request := func(header string) DashboardStatusResponse {
 		t.Helper()
@@ -470,7 +484,7 @@ func TestBridgeTrafficAndLatestFirst(t *testing.T) {
 		t.Fatalf("DMR: %+v", response.DMRLastTX)
 	}
 	if response.DMRLastTX[0].DMRID != "3201418" || response.DMRLastTX[0].Talkgroup != "37040" ||
-		response.YSFLastTX[0].Target != "ALL" || response.YSFLastTX[0].Gateway != "KQ4HPI" || !response.YSFTrafficAvailable {
+		response.YSFLastTX[0].Target != "ALL" || response.YSFLastTX[0].Gateway != "KQ4HPI" || response.YSFTrafficAvailable {
 		t.Fatalf("missing traffic details: %+v %+v", response.DMRLastTX, response.YSFLastTX)
 	}
 	log += fmt.Sprintf("M: %s YSF, received network data from NEW1 to ALL at NEW1\nI: %s DMR, Begin TX: src=123 rpt=0 dst=42 slot=2 cc=0 metadata=NEW1\n",
@@ -487,6 +501,124 @@ func TestBridgeTrafficAndLatestFirst(t *testing.T) {
 	}
 	if response.YSFLastTX[0].Callsign != "NEW1" || response.DMRLastTX[0].Callsign != "NEW1" {
 		t.Fatalf("active traffic should be first: YSF=%+v DMR=%+v", response.YSFLastTX, response.DMRLastTX)
+	}
+}
+
+func TestYSFTrafficAvailabilityRequiresReflector(t *testing.T) {
+	dir := t.TempDir()
+	ysfDir, bridgeDir, emptyDir := filepath.Join(dir, "ysf"), filepath.Join(dir, "bridge"), filepath.Join(dir, "empty")
+	for _, path := range []string{ysfDir, bridgeDir, emptyDir} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	date := time.Now().Format("2006-01-02")
+	for _, path := range []string{
+		filepath.Join(ysfDir, "YSFReflector-"+date+".log"),
+		filepath.Join(bridgeDir, "MMDVM_Bridge-"+date+".log"),
+	} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name, ysfDir, bridgeDir     string
+		enabled, reflector, traffic bool
+	}{
+		{"reflector only", ysfDir, emptyDir, true, true, true},
+		{"bridge only", emptyDir, bridgeDir, true, false, false},
+		{"neither", emptyDir, emptyDir, true, false, false},
+		{"disabled", ysfDir, bridgeDir, false, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			options := monitoring.Options{YSF: tt.enabled}
+			service := NewReflectorService(ReflectorConfig{YSFLogDir: tt.ysfDir, DMRLogDir: tt.bridgeDir, Monitoring: &options})
+			service.processRoot = testReflectorProcess(t, "YSFReflector", "S")
+			rec := httptest.NewRecorder()
+			if err := service.GetStatus(echo.New().NewContext(httptest.NewRequest("GET", "/", nil), rec)); err != nil {
+				t.Fatal(err)
+			}
+			var response DashboardStatusResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.YSFAvailable != tt.reflector || response.YSFTrafficAvailable != tt.traffic || response.DMRAvailable {
+				t.Fatalf("reflector=%v traffic=%v DMR=%v", response.YSFAvailable, response.YSFTrafficAvailable, response.DMRAvailable)
+			}
+		})
+	}
+}
+
+func TestReflectorAvailabilityRequiresMatchingRunningProcesses(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "YSFReflector-"+time.Now().Format("2006-01-02")+".log")
+	if err := os.WriteFile(logPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ini := filepath.Join(dir, "pysf.ini")
+	if err := os.WriteFile(ini, []byte("[Info]\nId=74001\nName=Test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "systemctl"),
+		[]byte("#!/bin/sh\nprintf '%s\\n' \"$TEST_SYSTEMCTL_STATUS\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+	for _, tt := range []struct {
+		name, cppState, pythonState, serviceState, pid string
+		wantCPP, wantPython                            bool
+	}{
+		{"both running", "S", "S", "active", "456", true, true},
+		{"C++ only", "S", "", "inactive", "0", true, false},
+		{"pYSF only", "", "S", "active", "456", false, true},
+		{"both stopped", "Z", "S", "inactive", "0", false, false},
+		{"C++ service is not pYSF", "S", "", "active", "123", true, false},
+		{"zombie pYSF", "", "Z", "active", "456", false, false},
+		{"suspended C++", "T", "", "inactive", "0", false, false},
+		{"suspended pYSF", "", "T", "active", "456", false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, proc := range []struct{ pid, name, state, cmdline string }{
+				{"123", "YSFReflector", tt.cppState, "/usr/local/bin/YSFReflector\x00"},
+				{"456", "python3", tt.pythonState, "/usr/bin/python3\x00/opt/pysfreflector/YSFReflector\x00"},
+			} {
+				if proc.state == "" {
+					continue
+				}
+				path := filepath.Join(root, proc.pid)
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(path, "status"), []byte("Name:\t"+proc.name+"\nState:\t"+proc.state+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(path, "cmdline"), []byte(proc.cmdline), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("TEST_SYSTEMCTL_STATUS", "ActiveState="+tt.serviceState+"\nMainPID="+tt.pid)
+			options := monitoring.Options{YSF: true}
+			service := NewReflectorService(ReflectorConfig{
+				YSFLogDir: dir, DMRLogDir: dir, PYSFReflectorConfig: ini,
+				PYSFReflectorService: "ameriboard-test-pysf", Monitoring: &options,
+			})
+			service.processRoot = root
+			rec := httptest.NewRecorder()
+			if err := service.GetStatus(echo.New().NewContext(httptest.NewRequest("GET", "/", nil), rec)); err != nil {
+				t.Fatal(err)
+			}
+			var response DashboardStatusResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.YSFAvailable != tt.wantCPP || response.YSFTrafficAvailable != tt.wantCPP ||
+				response.YSFReflectorInfo.Available != tt.wantCPP || response.PYSFReflector.Available != tt.wantPython {
+				t.Fatalf("C++=%v traffic=%v info=%v pYSF=%v", response.YSFAvailable,
+					response.YSFTrafficAvailable, response.YSFReflectorInfo.Available, response.PYSFReflector.Available)
+			}
+		})
 	}
 }
 
@@ -671,6 +803,7 @@ func TestYSFLinkedSnapshotWithPaddedAndFullWidthCallsigns(t *testing.T) {
 	service := NewReflectorService(ReflectorConfig{
 		YSFLogDir: dir, DMRLogDir: dir, EchoLinkCommand: "/nonexistent/tlbcmd", BridgeCall: "HC1LNM",
 	})
+	service.processRoot = testReflectorProcess(t, "YSFReflector", "S")
 	e := echo.New()
 	rec := httptest.NewRecorder()
 	if err := service.GetStatus(e.NewContext(httptest.NewRequest("GET", "/", nil), rec)); err != nil {

@@ -93,12 +93,18 @@
     </header>
 
     <!-- Tarjetas KPI superiores -->
-    @if (d.ysfAvailable || d.pysfReflector.available || d.nxdnReflector.available || d.ysfTrafficAvailable || d.dmrAvailable || d.echolinkAvailable) {
+    @if (d.ysfAvailable || d.pysfReflector.available || d.nxdnReflector.available || d.dmrAvailable || d.echolinkAvailable) {
     <section class="kpi-grid">
-      @if (d.ysfAvailable || d.pysfReflector.available) {
-      <div class="kpi-card border-cyan">
-        <span class="kpi-label">CONECTADOS YSF AHORA</span>
-        <span class="kpi-value">{{ (d.ysfAvailable ? d.stats.ysfConnectedCount : 0) + (d.pysfReflector.available ? d.pysfReflector.connected.length : 0) }}</span>
+      @if (d.ysfAvailable) {
+      <div class="kpi-card border-cyan ysf-connected-kpi">
+        <span class="kpi-label">CONECTADOS YSF C++ AHORA</span>
+        <span class="kpi-value">{{ d.stats.ysfConnectedCount }}</span>
+      </div>
+      }
+      @if (d.pysfReflector.available) {
+      <div class="kpi-card border-cyan pysf-connected-kpi">
+        <span class="kpi-label">CONECTADOS pYSF AHORA</span>
+        <span class="kpi-value">{{ d.pysfReflector.connected.length }}</span>
       </div>
       }
       @if (d.nxdnReflector.available) {
@@ -113,7 +119,7 @@
         <span class="kpi-value">{{ d.echolinkConnected.length }}</span>
       </div>
       }
-      @if (d.ysfTrafficAvailable) {
+      @if (d.ysfAvailable && d.ysfTrafficAvailable) {
       <div class="kpi-card border-blue">
         <span class="kpi-label">TRANSMISIONES YSF (24H)</span>
         <span class="kpi-value">{{ d.stats.ysfTx24h }}</span>
@@ -135,7 +141,7 @@
     }
 
     <!-- Fila Central: Estaciones Conectadas + Últimos Escuchados YSF -->
-    @if (d.ysfAvailable || d.ysfTrafficAvailable) {
+    @if (d.ysfAvailable) {
     <details class="dashboard-section ysf-section" open>
       <summary class="dashboard-section-summary">
         <span>Yaesu System Fusion / C4FM (C++ version)</span>

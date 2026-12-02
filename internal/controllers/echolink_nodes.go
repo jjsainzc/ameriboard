@@ -22,6 +22,9 @@ import (
 
 const echoLinkDirectoryURL = "https://www.echolink.org/logins.jsp"
 const echoLinkDirectoryInterval = 15 * time.Minute
+const echoLinkNodeSearchLimit = 30
+
+var errEchoLinkDirectoryUnavailable = errors.New("el catálogo de nodos EchoLink aún no está disponible")
 
 type echoLinkDirectoryEntry struct {
 	Node     int    `json:"nodo"`
@@ -33,9 +36,11 @@ type echoLinkDirectoryEntry struct {
 }
 
 type echoLinkNodeDirectory struct {
-	path   string
-	mu     sync.RWMutex
-	byCall map[string]echoLinkDirectoryEntry
+	path         string
+	mu           sync.RWMutex
+	byCall       map[string]echoLinkDirectoryEntry
+	lookupURL    string
+	lookupClient *http.Client
 }
 
 func newEchoLinkNodeDirectory(path string) (*echoLinkNodeDirectory, error) {
@@ -81,7 +86,7 @@ func (d *echoLinkNodeDirectory) search(query string) (echoLinkNodeSearchResult, 
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	if len(d.byCall) == 0 {
-		return echoLinkNodeSearchResult{}, errors.New("el catálogo de nodos EchoLink aún no está disponible")
+		return echoLinkNodeSearchResult{}, errEchoLinkDirectoryUnavailable
 	}
 	entries := make([]echoLinkDirectoryEntry, 0)
 	for _, entry := range d.byCall {
@@ -112,10 +117,9 @@ func (d *echoLinkNodeDirectory) search(query string) (echoLinkNodeSearchResult, 
 		}
 		return entries[i].Callsign < entries[j].Callsign
 	})
-	const limit = 30
-	result := echoLinkNodeSearchResult{Entries: entries, Truncated: len(entries) > limit}
+	result := echoLinkNodeSearchResult{Entries: entries, Truncated: len(entries) > echoLinkNodeSearchLimit}
 	if result.Truncated {
-		result.Entries = entries[:limit]
+		result.Entries = entries[:echoLinkNodeSearchLimit]
 	}
 	return result, nil
 }
@@ -169,17 +173,8 @@ func parseEchoLinkDirectory(r io.Reader) ([]echoLinkDirectoryEntry, error) {
 					if err != nil || node <= 0 || strings.TrimSpace(cells[0]) == "" {
 						continue
 					}
-					kind := "USER"
 					call := normalizeEchoLinkCallsign(cells[0])
-					switch {
-					case strings.HasSuffix(call, "-R"):
-						kind = "REPEATER"
-					case strings.HasSuffix(call, "-L"):
-						kind = "LINK"
-					case strings.HasPrefix(call, "*") && strings.HasSuffix(call, "*"):
-						kind = "CONFERENCE"
-					}
-					entries = append(entries, echoLinkDirectoryEntry{node, call, kind, cells[1], cells[2], cells[3]})
+					entries = append(entries, echoLinkDirectoryEntry{node, call, echoLinkCallsignType(call), cells[1], cells[2], cells[3]})
 				}
 			}
 		}
@@ -210,7 +205,13 @@ func (d *echoLinkNodeDirectory) refresh(ctx context.Context, client *http.Client
 	if err != nil {
 		return fmt.Errorf("procesar directorio EchoLink: %w", err)
 	}
+	return d.merge(entries, true)
+}
 
+func (d *echoLinkNodeDirectory) merge(entries []echoLinkDirectoryEntry, overwrite bool) error {
+	if d.path == "" {
+		return errors.New("no está configurado el archivo del catálogo EchoLink")
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	merged := make(map[string]echoLinkDirectoryEntry, len(d.byCall)+len(entries))
@@ -218,14 +219,17 @@ func (d *echoLinkNodeDirectory) refresh(ctx context.Context, client *http.Client
 		merged[key] = entry
 	}
 	for _, entry := range entries {
-		merged[normalizeEchoLinkCallsign(entry.Callsign)] = entry
+		key := normalizeEchoLinkCallsign(entry.Callsign)
+		if _, exists := merged[key]; overwrite || !exists {
+			merged[key] = entry
+		}
 	}
 	all := make([]echoLinkDirectoryEntry, 0, len(merged))
 	for _, entry := range merged {
 		all = append(all, entry)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Callsign < all[j].Callsign })
-	data, err = json.Marshal(all)
+	data, err := json.Marshal(all)
 	if err != nil {
 		return fmt.Errorf("codificar catálogo EchoLink: %w", err)
 	}

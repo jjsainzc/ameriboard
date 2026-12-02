@@ -118,6 +118,10 @@ el proceso YSF en un socket UDP; de lo contrario se muestra `—`. Para pYSF se
 busca el INI en el `ExecStart` del servicio configurado y, si no se encuentra,
 se usa `pysf_reflector_config`; de él se leen nombre, ID, descripción, puerto y
 ruta de logs.
+Las secciones y tarjetas del reflector C++ y de pYSF son independientes.
+El C++ requiere un proceso `YSFReflector` activo y logs legibles; pYSF requiere
+que el servicio configurado esté activo y su proceso principal sea el programa
+Python del reflector. Los logs antiguos o un servicio C++ no activan pYSF.
 Para NXDN se lee el TG de `/etc/NXDNReflector.ini` y los registros
 `/var/log/NXDNReflector-YYYY-MM-DD.log` o `/var/log/NXDNReflector.log`.
 El usuario del servicio necesita acceso de lectura. La sección aparece cuando
@@ -163,6 +167,16 @@ duraciones. Si no se conoce el nodo, se muestra «—» y se vuelve a comprobar 
 la siguiente actualización. Un fallo de descarga se registra y mantiene
 el último catálogo guardado. El archivo generado manualmente por el script es
 una instantánea, no debe sobrescribir el catálogo acumulado.
+
+Al buscar un nodo para conectar, primero se consulta el catálogo local (por
+indicativo, número o ubicación). Si no hay coincidencias o el catálogo aún no
+está disponible, se consulta el buscador público de validación de EchoLink,
+que acepta indicativos, números y conferencias, incluidas estaciones fuera de
+línea. El respaldo no proporciona ubicación ni estado; guarda los indicativos
+y números encontrados en el catálogo, sin sobrescribir entradas existentes,
+para que permanezcan disponibles tras reiniciar. No modifica el historial.
+Depende de Internet y registra y muestra los fallos de consulta o guardado;
+está limitado a tres segundos y a 30 resultados.
 
 Tras iniciar sesión como administrador con el botón **Admin**, el menú
 **Administración** permite gestionar sitios o cerrar sesión. En la tabla de
@@ -256,6 +270,8 @@ pYSF), NXDN, EchoLink y DVSwitch. Las modalidades desactivadas no se consultan
 ni se muestran. Las instalaciones y perfiles existentes mantienen todas
 activadas por defecto. El registro compartido de MMDVM se sigue leyendo para
 obtener tráfico YSF cuando YSF está activo, aunque DVSwitch esté desactivado.
+Las tarjetas y la sección del reflector YSF C++ solo se muestran cuando está
+activo y su registro está disponible, aunque exista tráfico YSF en MMDVM.
 
 Para añadir un sitio remoto, introduce su URL HTTP o HTTPS y su contraseña de
 administrador. Si la URL solo contiene el host, se añade automáticamente

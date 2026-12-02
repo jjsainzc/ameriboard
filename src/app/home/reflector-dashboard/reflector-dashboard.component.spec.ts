@@ -44,13 +44,14 @@ describe('ReflectorDashboardComponent', () => {
     expect(search.request.body).toEqual({ action: 'node-search', query: 'w1' });
     search.flush({ output: JSON.stringify({ entries: [
       { nodo: 123, indicativo: 'W1AW', ubicacion: 'Quito', tipo: 'USER' },
-      { nodo: 456, indicativo: 'W1AW-R', ubicacion: 'Loja', tipo: 'REPEATER' }
+      { nodo: 456, indicativo: 'W1AW-R', ubicacion: '', tipo: 'REPEATER' }
     ], truncated: true }) });
     fixture.detectChanges();
     expect(dialog.textContent).toContain('primeras 30 coincidencias');
     expect(dialog.textContent).toContain('registros históricos');
     const results = dialog.querySelectorAll('.echolink-node-results button');
     expect(results).toHaveLength(2);
+    expect(results[1].textContent).toContain('W1AW-R · Sin ubicación');
     (results[1] as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(input.value).toBe('456');
@@ -379,7 +380,7 @@ describe('ReflectorDashboardComponent', () => {
     http.verify();
   });
 
-  it('sums the connections of available YSF reflectors in the connected card', async () => {
+  it('shows separate connected cards for running C++ and pYSF reflectors', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
@@ -399,18 +400,26 @@ describe('ReflectorDashboardComponent', () => {
     });
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const connectedCount = () => root.querySelector('.border-cyan .kpi-value')?.textContent?.trim();
-    expect(connectedCount()).toBe('9');
+    const cppCount = () => root.querySelector('.ysf-connected-kpi .kpi-value')?.textContent?.trim();
+    const pythonCount = () => root.querySelector('.pysf-connected-kpi .kpi-value')?.textContent?.trim();
+    expect(cppCount()).toBe('5');
+    expect(pythonCount()).toBe('4');
 
     const service = TestBed.inject(ReflectorService);
     const data = service.data()!;
     service.data.set({ ...data, pysfReflector: { ...data.pysfReflector, available: false } });
     fixture.detectChanges();
-    expect(connectedCount()).toBe('5');
+    expect(cppCount()).toBe('5');
+    expect(pythonCount()).toBeUndefined();
+    expect(root.querySelector('.ysf-section')).not.toBeNull();
+    expect(root.querySelector('.pysf-section')).toBeNull();
 
     service.data.set({ ...data, ysfAvailable: false, ysfTrafficAvailable: false, dmrAvailable: false });
     fixture.detectChanges();
-    expect(connectedCount()).toBe('4');
+    expect(cppCount()).toBeUndefined();
+    expect(pythonCount()).toBe('4');
+    expect(root.querySelector('.ysf-section')).toBeNull();
+    expect(root.querySelector('.pysf-section')).not.toBeNull();
 
     service.data.set({
       ...data, ysfAvailable: false, ysfTrafficAvailable: false, dmrAvailable: false,
@@ -614,9 +623,10 @@ describe('ReflectorDashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('.border-cyan')).toBeNull();
     expect(fixture.nativeElement.querySelector('.border-purple')).toBeNull();
     expect(fixture.nativeElement.querySelector('.echolink-kpi')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.border-blue')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.border-blue')).toBeNull();
     expect(fixture.nativeElement.querySelector('.border-emerald')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.ysf-last-heard')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.ysf-last-heard')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ysf-section')).toBeNull();
     expect(fixture.nativeElement.querySelector('.dvswitch-table')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#echolink-title')).toBeNull();
 
