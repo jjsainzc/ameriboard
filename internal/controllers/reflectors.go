@@ -698,8 +698,8 @@ func parseYSFActivePortOutput(output string) string {
 var (
 	ysfProcessRe       = regexp.MustCompile(`(?:/|")ysfreflecto(?:r)?(?:\s|,|"|$)`)
 	pysfLinkedHeaderRe = regexp.MustCompile(`^M:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+Currently linked repeaters/gateways:`)
-	pysfDataStartRe    = regexp.MustCompile(`^M:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+(?:<[^>]+>\s+)?Received data from\s+([A-Z0-9\-/]+)\s+to\s+([A-Z0-9\-/]+)\s+at\s+([A-Z0-9\-/]+)`)
-	pysfDataEndRe      = regexp.MustCompile(`^M:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+(?:<[^>]+>\s+)?Received end of transmission`)
+	pysfDataStartRe    = regexp.MustCompile(`^M:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+(?:<([^>]+)>\s+)?Received data from\s+([A-Z0-9_/\-]+)\s+to\s+(\S+)\s+at\s+([A-Z0-9_/\-]+)`)
+	pysfDataEndRe      = regexp.MustCompile(`^M:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+(?:<([^>]+)>\s+)?(?:Received end of transmission|Network watchdog has expired)`)
 )
 
 type pysfINI struct {
@@ -856,13 +856,18 @@ func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now ti
 		files = append(files, dated...)
 	}
 
+	result.Connected, result.LastHeard = readPYSFReflectorLogs(files, now)
+	return result
+}
+
+func readPYSFReflectorLogs(files []string, now time.Time) ([]YSFConnectedNow, []TXEntry) {
 	seenFiles := make(map[string]struct{})
 	var connectedTime time.Time
 	var connected []YSFConnectedNow
 	seenConnected := make(map[string]struct{})
 	inLinkedBlock := false
 	cutoff := now.Add(-24 * time.Hour)
-	var pending *activeYSFTx
+	pending := make(map[string]activeYSFTx)
 	tx := make([]TXEntry, 0)
 
 	for _, path := range files {
@@ -904,31 +909,32 @@ func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now ti
 				}
 				inLinkedBlock = false
 			}
-			if m := pysfDataStartRe.FindStringSubmatch(line); len(m) == 5 {
+			if m := pysfDataStartRe.FindStringSubmatch(line); len(m) == 6 {
 				if ts, err := parseLogTime(m[1], now.Location()); err == nil {
-					pending = &activeYSFTx{
-						callsign: strings.TrimSpace(m[2]),
-						target:   strings.TrimSpace(m[3]),
-						gateway:  strings.TrimSpace(m[4]),
+					pending[m[2]] = activeYSFTx{
+						callsign: strings.TrimSpace(m[3]),
+						target:   strings.TrimSpace(m[4]),
+						gateway:  strings.TrimSpace(m[5]),
 						start:    ts,
 					}
 				}
 				continue
 			}
-			if m := pysfDataEndRe.FindStringSubmatch(line); len(m) == 2 {
-				if ts, err := parseLogTime(m[1], now.Location()); err == nil && pending != nil && ts.After(cutoff) {
-					secs := ts.Sub(pending.start).Seconds()
+			if m := pysfDataEndRe.FindStringSubmatch(line); len(m) == 3 {
+				active, exists := pending[m[2]]
+				delete(pending, m[2])
+				if ts, err := parseLogTime(m[1], now.Location()); err == nil && exists && ts.After(cutoff) {
+					secs := ts.Sub(active.start).Seconds()
 					if secs >= 0 {
 						tx = append(tx, TXEntry{
-							Callsign:  pending.callsign,
+							Callsign:  active.callsign,
 							Duration:  formatDurationSecs(secs),
 							Ago:       formatAgo(now.Sub(ts)),
-							Target:    strings.TrimSpace(pending.target),
-							Gateway:   strings.TrimSpace(pending.gateway),
+							Target:    active.target,
+							Gateway:   active.gateway,
 							timestamp: ts,
 						})
 					}
-					pending = nil
 				}
 			}
 		}
@@ -939,10 +945,10 @@ func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now ti
 		_ = file.Close()
 	}
 
-	result.Connected = connected
-	result.LastHeard = limitUniqueTX(tx, len(tx))
-	result.Connected = enrichYSFStationsWithActivity(result.Connected, result.LastHeard)
-	return result
+	sort.SliceStable(tx, func(i, j int) bool { return tx[i].timestamp.After(tx[j].timestamp) })
+	lastHeard := limitUniqueTX(tx, len(tx))
+	connected = enrichYSFStationsWithActivity(connected, lastHeard)
+	return connected, lastHeard
 }
 
 func (s *ReflectorService) GetStatus(c echo.Context) error {

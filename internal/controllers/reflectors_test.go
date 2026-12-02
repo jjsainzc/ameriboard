@@ -223,9 +223,103 @@ func TestPYSFReflectorINIAndUnitPaths(t *testing.T) {
 	if got := readPYSFReflectorUnitIni(unitPath); got != iniPath {
 		t.Fatalf("pYSF INI from unit = %q, want %q", got, iniPath)
 	}
-	if m := pysfDataStartRe.FindStringSubmatch("M: 2024-08-16 21:16:54.636 <1077555> Received data from HC1LNM to ALL at HC1LNM-DVS"); len(m) != 5 ||
-		m[2] != "HC1LNM" || m[4] != "HC1LNM-DVS" {
+	if m := pysfDataStartRe.FindStringSubmatch("M: 2024-08-16 21:16:54.636 <1077555> Received data from HC1LNM to ALL at HC1LNM-DVS"); len(m) != 6 ||
+		m[2] != "1077555" || m[3] != "HC1LNM" || m[5] != "HC1LNM-DVS" {
 		t.Fatalf("pYSF traffic line was not parsed: %v", m)
+	}
+}
+
+func TestPYSFReflectorLogsUseLatestTransmission(t *testing.T) {
+	dir := t.TempDir()
+	logs := []struct {
+		name string
+		data string
+	}{
+		{"YSFReflector.log", `M: 2026-11-23 17:00:00.000 Currently linked repeaters/gateways:
+M: 2026-11-23 17:00:00.001 HC1LNM : 192.0.2.1:42000 1/60
+M: 2026-11-23 17:00:00.001 WB4LA : 192.0.2.2:42000 1/60
+M: 2026-11-23 17:00:01.000 <1> Received data from HC1LNM to ALL at HC1LNM
+M: 2026-11-23 17:00:05.000 <1> Received end of transmission
+M: 2026-11-23 17:01:00.000 <2> Received data from WB4LA to *****EB2qn at WB4LA
+M: 2026-11-23 17:01:05.000 <2> Received end of transmission
+M: 2026-11-23 17:02:00.000 <3> Received data from HC1LNM to ALL at HC1LNM
+M: 2026-11-23 17:02:05.000 <3> Received end of transmission
+M: 2026-11-23 17:03:00.000 <4> Received data from WB4LA to *****EB2qn at WB4LA
+M: 2026-11-23 17:03:05.000 <4> Received end of transmission
+`},
+		{"YSFReflector-2026-11-23.log", `M: 2026-11-23 16:00:00.000 <5> Received data from WB4LA to ALL at WB4LA
+M: 2026-11-23 16:00:05.000 <5> Received end of transmission
+`},
+	}
+	var paths []string
+	for _, log := range logs {
+		path := filepath.Join(dir, log.name)
+		if err := os.WriteFile(path, []byte(log.data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	connected, heard := readPYSFReflectorLogs(paths, time.Date(2026, 11, 23, 18, 0, 0, 0, time.UTC))
+	if len(heard) != 2 || heard[0].Callsign != "WB4LA" || heard[0].Target != "*****EB2qn" ||
+		heard[0].RxTime != "23/11/2026 17:03:05" || heard[1].Callsign != "HC1LNM" ||
+		heard[1].RxTime != "23/11/2026 17:02:05" {
+		t.Fatalf("unexpected pYSF last heard: %+v", heard)
+	}
+	if len(connected) != 2 || connected[0].LastActivity != "23/11/2026 17:02:05" ||
+		connected[1].LastActivity != "23/11/2026 17:03:05" {
+		t.Fatalf("unexpected pYSF connected activity: %+v", connected)
+	}
+}
+
+func TestPYSFReflectorLogsParseTransmissionAcrossSnapshot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "YSFReflector.log")
+	log := `M: 2026-12-01 23:52:29.970 <7553586> Received data from HC1LNM     to *****E0OCV at HC1LNM     FICH-Data: CS:2
+M: 2026-12-01 23:52:58.586 Currently linked repeaters/gateways:
+M: 2026-12-01 23:52:58.586      WB4LA     :     192.0.2.1:42000  3/60 : 2026-12-01 14:11:10 50  0  0      0      0
+M: 2026-12-01 23:52:58.586      HC1LNM    :     192.0.2.2:3200   5/60 : 2026-12-01 19:35:15 50  0  0      0      0
+M: 2026-12-01 23:52:58.587 No repeaters/gateways muted
+M: 2026-12-01 23:54:06.043 <7553586> Received end of transmission coords: 999.000000, 999.000000
+M: 2026-12-01 23:54:09.433 <7438770> Received data from WB4LA      to *****EB2qn at WB4LA      FICH-Data: CS:2
+M: 2026-12-01 23:54:11.238 <7438770> Received end of transmission coords: 999.000000, 999.000000
+M: 2026-12-01 23:54:21.300 <7138919> Received data from WB4LA      to *****EB2qn at WB4LA      FICH-Data: CS:2
+M: 2026-12-01 23:54:21.387 <7138919> Received end of transmission coords: 999.000000, 999.000000
+M: 2026-12-02 00:00:58.889 Currently linked repeaters/gateways:
+M: 2026-12-02 00:00:58.890      WB4LA     :     192.0.2.1:42000  2/60 : 2026-12-01 14:11:10 50  0  0      0      0
+M: 2026-12-02 00:00:58.890      HC1LNM    :     192.0.2.2:3200   4/60 : 2026-12-01 19:35:15 50  0  0      0      0
+M: 2026-12-02 00:00:58.890 No repeaters/gateways muted
+`
+	if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	connected, heard := readPYSFReflectorLogs([]string{path}, time.Date(2026, 12, 2, 0, 2, 0, 0, time.UTC))
+	if len(heard) != 2 || heard[0].Callsign != "WB4LA" || heard[0].RxTime != "01/12/2026 23:54:21" ||
+		heard[1].Callsign != "HC1LNM" || heard[1].RxTime != "01/12/2026 23:54:06" {
+		t.Fatalf("unexpected pYSF last heard: %+v", heard)
+	}
+	if len(connected) != 2 || connected[0].LastActivity != "01/12/2026 23:54:21" ||
+		connected[1].LastActivity != "01/12/2026 23:54:06" {
+		t.Fatalf("unexpected pYSF connected activity: %+v", connected)
+	}
+}
+
+func TestPYSFReflectorLogsMatchConcurrentStreams(t *testing.T) {
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "YSFReflector-2026-12-01.log"), filepath.Join(dir, "YSFReflector-2026-12-02.log")}
+	previous := `M: 2026-12-01 23:59:50.000 <1111111> Received data from TEST1 to ALL at TEST1
+M: 2026-12-01 23:59:55.000 <2222222> Received data from TEST2 to ALL at TEST2
+`
+	current := `M: 2026-12-02 00:00:00.000 <1111111> Received end of transmission
+M: 2026-12-02 00:00:01.000 <2222222> Network watchdog has expired coords: 999.000000, 999.000000
+`
+	for i, content := range []string{previous, current} {
+		if err := os.WriteFile(paths[i], []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, heard := readPYSFReflectorLogs(paths, time.Date(2026, 12, 2, 0, 1, 0, 0, time.UTC))
+	if len(heard) != 2 || heard[0].Callsign != "TEST2" || heard[0].Duration != "6s" ||
+		heard[1].Callsign != "TEST1" || heard[1].Duration != "10s" {
+		t.Fatalf("unexpected pYSF concurrent transmissions: %+v", heard)
 	}
 }
 
