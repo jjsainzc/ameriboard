@@ -1,5 +1,8 @@
 package controllers
 
+// Paquete que maneja los reintentos de conexión EchoLink y la gestión de conexiones permanentes.
+// Permite iniciar, restaurar y supervisar conexiones permanentes, así como gestionar los reintentos de conexión.
+
 import (
 	"context"
 	"encoding/json"
@@ -19,6 +22,8 @@ const (
 	maxEchoLinkRetries    = 32
 )
 
+// echoLinkRetryInterval define el intervalo entre reintentos de conexión EchoLink.
+// maxEchoLinkRetries define el número máximo de reintentos de conexión EchoLink permitidos.
 type echoLinkPermanent struct {
 	Target        string     `json:"target"`
 	Resolved      string     `json:"resolved,omitempty"`
@@ -29,12 +34,15 @@ type echoLinkPermanent struct {
 	LastConnected *time.Time `json:"lastConnected,omitempty"`
 }
 
+// echoLinkRetry representa un intento de conexión EchoLink en curso.
+// Contiene la información permanente del destino, así como los canales de control y cancelación.
 type echoLinkRetry struct {
 	echoLinkPermanent
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
+// connectionTarget devuelve el destino resuelto si está disponible, de lo contrario devuelve el destino original.
 func (retry *echoLinkRetry) connectionTarget() string {
 	if retry.Resolved != "" {
 		return retry.Resolved
@@ -42,6 +50,8 @@ func (retry *echoLinkRetry) connectionTarget() string {
 	return retry.Target
 }
 
+// hasEchoLinkRetry verifica si existe un intento de conexión EchoLink para el destino dado.
+// Devuelve true si existe un intento de conexión, false en caso contrario.
 func (s *ReflectorService) hasEchoLinkRetry(target string) bool {
 	s.retryMu.Lock()
 	defer s.retryMu.Unlock()
@@ -49,7 +59,8 @@ func (s *ReflectorService) hasEchoLinkRetry(target string) bool {
 	return exists
 }
 
-// RestoreEchoLinkConnections loads saved destinations before serving requests.
+// RestoreEchoLinkConnections carga los destinos guardados antes de atender las solicitudes.
+// Devuelve un error si ocurre algún problema al restaurar las conexiones permanentes.
 func (s *ReflectorService) RestoreEchoLinkConnections() error {
 	path := s.cfg.EchoLinkPermanentFile
 	if path == "" {
@@ -90,6 +101,8 @@ func (s *ReflectorService) RestoreEchoLinkConnections() error {
 	return nil
 }
 
+// startEchoLinkPermanent inicia una conexión permanente con el destino dado.
+// Devuelve un mensaje de confirmación y un error si ocurre algún problema.
 func (s *ReflectorService) startEchoLinkPermanent(target string) (string, error) {
 	key := normalizeEchoLinkCallsign(target)
 	s.retryMu.Lock()
@@ -111,6 +124,8 @@ func (s *ReflectorService) startEchoLinkPermanent(target string) (string, error)
 	return fmt.Sprintf("Conexión permanente con %s programada en segundo plano.", target), nil
 }
 
+// launchEchoLinkRetryLocked inicia un intento de conexión EchoLink en segundo plano para el destino dado.
+// Debe llamarse con el mutex de reintentos bloqueado.
 func (s *ReflectorService) launchEchoLinkRetryLocked(key string, retry *echoLinkRetry) {
 	ctx, cancel := context.WithCancel(context.Background())
 	retry.cancel = cancel
@@ -118,8 +133,11 @@ func (s *ReflectorService) launchEchoLinkRetryLocked(key string, retry *echoLink
 	go s.retryEchoLinkConnect(ctx, key, retry)
 }
 
+// echoLinkResolvedTarget es una expresión regular que coincide con la línea de salida que indica el destino resuelto de EchoLink.
 var echoLinkResolvedTarget = regexp.MustCompile(`(?i)(?:connecting|reconnecting|already connected) to "([^"]+)"`)
 
+// retryEchoLinkConnect maneja los reintentos de conexión EchoLink en segundo plano.
+// Se ejecuta en un bucle hasta que se cancela el contexto.
 func (s *ReflectorService) retryEchoLinkConnect(ctx context.Context, key string, retry *echoLinkRetry) {
 	defer close(retry.done)
 	ticker := time.NewTicker(s.retryInterval)
@@ -134,6 +152,8 @@ func (s *ReflectorService) retryEchoLinkConnect(ctx context.Context, key string,
 	}
 }
 
+// checkEchoLinkPermanent verifica el estado de la conexión permanente EchoLink para el destino dado.
+// Actualiza el estado según la información obtenida de los comandos EchoLink.
 func (s *ReflectorService) checkEchoLinkPermanent(ctx context.Context, key string, retry *echoLinkRetry) {
 	s.mu.RLock()
 	command := strings.TrimSpace(s.cfg.EchoLinkCommand)
@@ -199,6 +219,8 @@ func (s *ReflectorService) checkEchoLinkPermanent(ctx context.Context, key strin
 	})
 }
 
+// updateEchoLinkPermanent actualiza el estado permanente de un intento de conexión EchoLink.
+// Ejecuta la función de actualización proporcionada y guarda el estado actualizado si hay cambios.
 func (s *ReflectorService) updateEchoLinkPermanent(key string, retry *echoLinkRetry, update func(*echoLinkPermanent) bool) {
 	s.retryMu.Lock()
 	defer s.retryMu.Unlock()
@@ -213,6 +235,8 @@ func (s *ReflectorService) updateEchoLinkPermanent(key string, retry *echoLinkRe
 	}
 }
 
+// cancelEchoLinkRetry cancela un intento de conexión EchoLink para el destino dado.
+// Devuelve el intento cancelado y un error si ocurre algún problema.
 func (s *ReflectorService) cancelEchoLinkRetry(target string) (*echoLinkRetry, error) {
 	key := normalizeEchoLinkCallsign(target)
 	s.retryMu.Lock()
@@ -242,6 +266,8 @@ func (s *ReflectorService) cancelEchoLinkRetry(target string) (*echoLinkRetry, e
 	return retry, nil
 }
 
+// echoLinkPermanentList devuelve la lista de conexiones permanentes EchoLink en formato JSON.
+// Devuelve un error si ocurre algún problema al acceder al almacenamiento.
 func (s *ReflectorService) echoLinkPermanentList() (string, error) {
 	s.retryMu.Lock()
 	defer s.retryMu.Unlock()
@@ -253,6 +279,8 @@ func (s *ReflectorService) echoLinkPermanentList() (string, error) {
 	return string(data), err
 }
 
+// echoLinkPermanentEntriesLocked devuelve la lista de conexiones permanentes EchoLink.
+// Debe llamarse con el mutex de reintentos bloqueado.
 func (s *ReflectorService) echoLinkPermanentEntriesLocked() []echoLinkPermanent {
 	entries := make([]echoLinkPermanent, 0, len(s.retries))
 	for _, retry := range s.retries {
@@ -262,6 +290,8 @@ func (s *ReflectorService) echoLinkPermanentEntriesLocked() []echoLinkPermanent 
 	return entries
 }
 
+// echoLinkRetryList devuelve la lista de intentos de conexión EchoLink en curso.
+// Cada línea contiene el destino y el número de intentos realizados.
 func (s *ReflectorService) echoLinkRetryList() string {
 	s.retryMu.Lock()
 	defer s.retryMu.Unlock()
@@ -275,6 +305,8 @@ func (s *ReflectorService) echoLinkRetryList() string {
 	return strings.Join(lines, "\n")
 }
 
+// saveEchoLinkPermanentLocked guarda el estado de las conexiones permanentes EchoLink en un archivo.
+// Debe llamarse con el mutex de reintentos bloqueado.
 func (s *ReflectorService) saveEchoLinkPermanentLocked() error {
 	path := s.cfg.EchoLinkPermanentFile
 	if path == "" {
@@ -310,7 +342,8 @@ func (s *ReflectorService) saveEchoLinkPermanentLocked() error {
 	return nil
 }
 
-// Close stops workers but retains the destinations for the next start.
+// Close detiene los trabajadores de reintentos EchoLink y espera a que finalicen.
+// No retiene los destinos para el próximo inicio.
 func (s *ReflectorService) Close() {
 	s.retryMu.Lock()
 	retries := s.retries

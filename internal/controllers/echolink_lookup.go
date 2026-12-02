@@ -1,5 +1,8 @@
 package controllers
 
+// Paquete que maneja la búsqueda de nodos EchoLink y la consulta de respaldo.
+// Permite realizar búsquedas locales y de respaldo, así como procesar los resultados de la búsqueda.
+
 import (
 	"context"
 	"errors"
@@ -15,12 +18,15 @@ import (
 	"golang.org/x/net/html"
 )
 
+// EchoLink constants.
 const (
 	echoLinkLookupURL      = "https://www.echolink.org/validation/node_lookup.jsp"
 	echoLinkLookupTimeout  = 3 * time.Second
 	echoLinkLookupMaxBytes = 2 << 20
 )
 
+// echoLinkCallsignType devuelve el tipo de llamada EchoLink basado en el sufijo o prefijo.
+// Los tipos posibles son: "REPEATER", "LINK", "CONFERENCE" y "USER".
 func echoLinkCallsignType(call string) string {
 	switch {
 	case strings.HasSuffix(call, "-R"):
@@ -34,6 +40,8 @@ func echoLinkCallsignType(call string) string {
 	}
 }
 
+// searchWithFallback realiza una búsqueda de nodo EchoLink utilizando primero el directorio local y, si no se encuentra, realiza una consulta de respaldo.
+// Devuelve el resultado de la búsqueda y un error si ocurre algún problema.
 func (d *echoLinkNodeDirectory) searchWithFallback(ctx context.Context, query string) (echoLinkNodeSearchResult, error) {
 	result, err := d.search(query)
 	if err != nil && !errors.Is(err, errEchoLinkDirectoryUnavailable) {
@@ -67,6 +75,8 @@ func (d *echoLinkNodeDirectory) searchWithFallback(ctx context.Context, query st
 	return result, nil
 }
 
+// lookupEchoLinkNode realiza una consulta de nodo EchoLink utilizando la URL y el cliente proporcionados.
+// Devuelve el resultado de la búsqueda y un error si ocurre algún problema.
 func lookupEchoLinkNode(ctx context.Context, client *http.Client, address, query string) (echoLinkNodeSearchResult, error) {
 	get, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -112,6 +122,8 @@ func lookupEchoLinkNode(ctx context.Context, client *http.Client, address, query
 	return parseEchoLinkLookup(page)
 }
 
+// echoLinkLookupPage maneja la solicitud HTTP a la página de búsqueda de EchoLink y lee la respuesta.
+// Devuelve el contenido de la página como cadena y un error si ocurre algún problema.
 func echoLinkLookupPage(client *http.Client, req *http.Request) (string, error) {
 	req.Header.Set("User-Agent", "Mozilla/5.0")
 	resp, err := client.Do(req)
@@ -132,6 +144,7 @@ func echoLinkLookupPage(client *http.Client, req *http.Request) (string, error) 
 	return string(body), nil
 }
 
+// walkEchoLinkHTML recorre el árbol HTML y aplica la función de visita a cada nodo.
 func walkEchoLinkHTML(n *html.Node, visit func(*html.Node)) {
 	visit(n)
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
@@ -139,6 +152,8 @@ func walkEchoLinkHTML(n *html.Node, visit func(*html.Node)) {
 	}
 }
 
+// echoLinkHTMLText extrae y devuelve el texto de un nodo HTML y sus descendientes.
+// El texto se normaliza eliminando espacios en exceso.
 func echoLinkHTMLText(n *html.Node) string {
 	var text strings.Builder
 	walkEchoLinkHTML(n, func(child *html.Node) {
@@ -150,6 +165,8 @@ func echoLinkHTMLText(n *html.Node) string {
 	return strings.Join(strings.Fields(text.String()), " ")
 }
 
+// parseEchoLinkLookup procesa la página de resultados de búsqueda de EchoLink y extrae los datos relevantes.
+// Devuelve una estructura echoLinkNodeSearchResult con los resultados y un error si ocurre algún problema.
 func parseEchoLinkLookup(page string) (echoLinkNodeSearchResult, error) {
 	doc, err := html.Parse(strings.NewReader(page))
 	if err != nil {

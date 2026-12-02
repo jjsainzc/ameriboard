@@ -1,5 +1,8 @@
 package controllers
 
+// Paquete que maneja el directorio de nodos EchoLink y la búsqueda de nodos.
+// Permite cargar el catálogo de nodos, buscar nodos por indicativo y mantener un índice rápido por indicativo.
+
 import (
 	"context"
 	"encoding/json"
@@ -17,6 +20,7 @@ import (
 	"time"
 
 	"ameriboard/internal/monitoring"
+
 	"golang.org/x/net/html"
 )
 
@@ -26,6 +30,8 @@ const echoLinkNodeSearchLimit = 30
 
 var errEchoLinkDirectoryUnavailable = errors.New("el catálogo de nodos EchoLink aún no está disponible")
 
+// echoLinkDirectoryEntry representa una entrada en el catálogo de nodos EchoLink.
+// Contiene información sobre el nodo, su indicativo, tipo, ubicación, estado y hora UTC.
 type echoLinkDirectoryEntry struct {
 	Node     int    `json:"nodo"`
 	Callsign string `json:"indicativo"`
@@ -35,6 +41,8 @@ type echoLinkDirectoryEntry struct {
 	UTCTime  string `json:"hora_utc"`
 }
 
+// echoLinkNodeDirectory representa un directorio de nodos EchoLink en memoria.
+// Permite buscar nodos por indicativo y mantener un índice rápido por indicativo.
 type echoLinkNodeDirectory struct {
 	path         string
 	mu           sync.RWMutex
@@ -43,6 +51,8 @@ type echoLinkNodeDirectory struct {
 	lookupClient *http.Client
 }
 
+// newEchoLinkNodeDirectory crea un nuevo directorio de nodos EchoLink a partir del archivo especificado.
+// Si el archivo no existe, se devuelve un directorio vacío.
 func newEchoLinkNodeDirectory(path string) (*echoLinkNodeDirectory, error) {
 	d := &echoLinkNodeDirectory{path: path, byCall: make(map[string]echoLinkDirectoryEntry)}
 	data, err := os.ReadFile(path)
@@ -64,6 +74,8 @@ func newEchoLinkNodeDirectory(path string) (*echoLinkNodeDirectory, error) {
 	return d, nil
 }
 
+// node devuelve el número de nodo correspondiente al indicativo dado.
+// Si no se encuentra el indicativo, devuelve una cadena vacía.
 func (d *echoLinkNodeDirectory) node(callsign string) string {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -73,11 +85,15 @@ func (d *echoLinkNodeDirectory) node(callsign string) string {
 	return ""
 }
 
+// echoLinkNodeSearchResult representa el resultado de una búsqueda de nodos EchoLink.
+// Contiene las entradas encontradas y un indicador de si los resultados fueron truncados.
 type echoLinkNodeSearchResult struct {
 	Entries   []echoLinkDirectoryEntry `json:"entries"`
 	Truncated bool                     `json:"truncated"`
 }
 
+// search realiza una búsqueda de nodos EchoLink que coincidan con la consulta dada.
+// Devuelve los resultados encontrados y un error si ocurre algún problema.
 func (d *echoLinkNodeDirectory) search(query string) (echoLinkNodeSearchResult, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" || len(query) > 120 {
@@ -124,6 +140,8 @@ func (d *echoLinkNodeDirectory) search(query string) (echoLinkNodeSearchResult, 
 	return result, nil
 }
 
+// parseEchoLinkDirectory analiza el contenido HTML del directorio EchoLink y devuelve las entradas encontradas.
+// Devuelve un error si no se pueden encontrar nodos válidos en el directorio.
 func parseEchoLinkDirectory(r io.Reader) ([]echoLinkDirectoryEntry, error) {
 	tokenizer := html.NewTokenizer(r)
 	var entries []echoLinkDirectoryEntry
@@ -181,6 +199,9 @@ func parseEchoLinkDirectory(r io.Reader) ([]echoLinkDirectoryEntry, error) {
 	}
 }
 
+// refresh descarga y actualiza el directorio EchoLink desde la URL especificada.
+// Utiliza el cliente HTTP proporcionado y actualiza el directorio en memoria.
+// Devuelve un error si ocurre algún problema durante la descarga o el procesamiento.
 func (d *echoLinkNodeDirectory) refresh(ctx context.Context, client *http.Client, url string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -208,6 +229,9 @@ func (d *echoLinkNodeDirectory) refresh(ctx context.Context, client *http.Client
 	return d.merge(entries, true)
 }
 
+// merge combina las entradas proporcionadas con el directorio existente.
+// Si overwrite es verdadero, las entradas existentes se sobrescriben.
+// Devuelve un error si no está configurado el archivo del catálogo EchoLink.
 func (d *echoLinkNodeDirectory) merge(entries []echoLinkDirectoryEntry, overwrite bool) error {
 	if d.path == "" {
 		return errors.New("no está configurado el archivo del catálogo EchoLink")
@@ -256,6 +280,8 @@ func (d *echoLinkNodeDirectory) merge(entries []echoLinkDirectoryEntry, overwrit
 	return nil
 }
 
+// refreshEchoLinkNodes actualiza el directorio EchoLink y completa el historial si está habilitado.
+// Devuelve un error si ocurre algún problema durante la actualización.
 func (s *ReflectorService) refreshEchoLinkNodes(ctx context.Context, client *http.Client, url string) error {
 	if err := s.echoLinkNodes.refresh(ctx, client, url); err != nil {
 		return err
@@ -268,7 +294,8 @@ func (s *ReflectorService) refreshEchoLinkNodes(ctx context.Context, client *htt
 	return nil
 }
 
-// StartEchoLinkNodeRefresh loads the existing catalog and refreshes it until ctx is canceled.
+// StartEchoLinkNodeRefresh carga el catálogo existente y lo actualiza hasta que ctx sea cancelado.
+// Devuelve un canal que se cierra cuando se detiene la actualización y un error si ocurre algún problema al iniciar.
 func (s *ReflectorService) StartEchoLinkNodeRefresh(ctx context.Context) (<-chan struct{}, error) {
 	d, err := newEchoLinkNodeDirectory(s.cfg.EchoLinkNodesFile)
 	if err != nil {

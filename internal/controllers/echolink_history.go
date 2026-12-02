@@ -1,5 +1,8 @@
 package controllers
 
+// Paquete que maneja el historial de conexiones de EchoLink.
+// Permite observar cambios en las estaciones activas, leer el historial y completar información de nodos.
+
 import (
 	"encoding/json"
 	"errors"
@@ -12,6 +15,8 @@ import (
 	"time"
 )
 
+// EchoLinkLastHeard representa la información de la última vez que se escuchó un nodo EchoLink.
+// Incluye el indicativo, el número de nodo, la hora de desconexión y la duración de la sesión.
 type EchoLinkLastHeard struct {
 	Callsign       string    `json:"callsign"`
 	Node           string    `json:"node,omitempty"`
@@ -19,26 +24,34 @@ type EchoLinkLastHeard struct {
 	Duration       string    `json:"duration"`
 }
 
+// echoLinkHistoryFile representa la estructura del archivo de historial de EchoLink.
+// Contiene las sesiones activas y la información de la última vez que se escuchó cada nodo.
 type echoLinkHistoryFile struct {
 	Active    map[string]echoLinkActiveSession `json:"active"`
 	LastHeard map[string]EchoLinkLastHeard     `json:"lastHeard"`
 }
 
+// echoLinkActiveSession representa una sesión activa de EchoLink.
+// Incluye el indicativo, el número de nodo y la hora de conexión.
 type echoLinkActiveSession struct {
 	Callsign    string    `json:"callsign"`
 	Node        string    `json:"node,omitempty"`
 	ConnectedAt time.Time `json:"connectedAt"`
 }
 
+// echoLinkHistoryStore maneja la lectura y escritura del historial de EchoLink en un archivo.
+// Proporciona métodos para observar cambios, leer el historial y completar información de nodos.
 type echoLinkHistoryStore struct {
 	path string
 	mu   sync.Mutex
 }
 
+// newEchoLinkHistoryStore crea una nueva instancia de echoLinkHistoryStore con la ruta de archivo proporcionada.
 func newEchoLinkHistoryStore(path string) *echoLinkHistoryStore {
 	return &echoLinkHistoryStore{path: path}
 }
 
+// Observe actualiza el historial de EchoLink con las estaciones actuales y devuelve los cambios en la última vez que se escuchó cada nodo.
 func (s *echoLinkHistoryStore) Observe(stations []EchoLinkStation, now time.Time) ([]EchoLinkLastHeard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -93,6 +106,7 @@ func (s *echoLinkHistoryStore) Observe(stations []EchoLinkStation, now time.Time
 	return echoLinkHistoryRows(state.LastHeard), nil
 }
 
+// Read devuelve el historial de EchoLink con la información de la última vez que se escuchó cada nodo.
 func (s *echoLinkHistoryStore) Read() ([]EchoLinkLastHeard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,6 +118,8 @@ func (s *echoLinkHistoryStore) Read() ([]EchoLinkLastHeard, error) {
 	return echoLinkHistoryRows(state.LastHeard), nil
 }
 
+// BackfillNodes completa la información de los nodos faltantes utilizando la función de búsqueda proporcionada.
+// Devuelve el historial actualizado y un error si ocurre algún problema.
 func (s *echoLinkHistoryStore) BackfillNodes(lookup func(string) string) ([]EchoLinkLastHeard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -129,6 +145,8 @@ func (s *echoLinkHistoryStore) BackfillNodes(lookup func(string) string) ([]Echo
 	return echoLinkHistoryRows(state.LastHeard), nil
 }
 
+// read lee el archivo de historial de EchoLink y lo decodifica en una estructura de datos.
+// Si el archivo no existe, devuelve una estructura vacía.
 func (s *echoLinkHistoryStore) read() (echoLinkHistoryFile, error) {
 	state := echoLinkHistoryFile{
 		Active:    make(map[string]echoLinkActiveSession),
@@ -153,6 +171,8 @@ func (s *echoLinkHistoryStore) read() (echoLinkHistoryFile, error) {
 	return state, nil
 }
 
+// write escribe el estado actual del historial de EchoLink en el archivo.
+// Crea un archivo temporal y lo renombra para garantizar la atomicidad de la operación.
 func (s *echoLinkHistoryStore) write(state echoLinkHistoryFile) error {
 	directory := filepath.Dir(s.path)
 	if err := os.MkdirAll(directory, 0700); err != nil {
@@ -184,6 +204,8 @@ func (s *echoLinkHistoryStore) write(state echoLinkHistoryFile) error {
 	return nil
 }
 
+// echoLinkHistoryRows convierte el mapa de historial de EchoLink en una slice ordenada de EchoLinkLastHeard.
+// La slice se ordena por tiempo de desconexión (más reciente primero) y luego por indicativo.
 func echoLinkHistoryRows(history map[string]EchoLinkLastHeard) []EchoLinkLastHeard {
 	rows := make([]EchoLinkLastHeard, 0, len(history))
 	for _, entry := range history {
