@@ -7,7 +7,20 @@
 Aplicación Angular servida por Go como un único binario, sin archivos web externos
 en tiempo de ejecución.
 
-Una práctica muy recoemndada es poner en un mismo server estos tres softwares de modo que se pueda optimizar el funcionamiento de los mismos, la opción de hacer puentes en DVSwitch para las diferentes modalidades consistes en crear directorios de MMDVM_BRIDGE con sufijos que los identifiquen y configurar los puentes de las stanzas deseadas invirtiendo los puertos tx y rx. 
+Una práctica muy recomendada es poner en un mismo server estos tres softwares, reflectores, dvswitch y echolink, ejemplo: YSF y NXDN fuentes en [DVReflectors](https://github.com/nostar/DVReflectors), Echolink/IRLP [TheLinkBox](https://github.com/skiphansen/thelinkbox), [DVSwitch](https://github.com/dvswitch) de modo que se pueda optimizar el funcionamiento de los mismos, la opción de hacer puentes en DVSwitch para las diferentes modalidades consistes en crear directorios de MMDVM_BRIDGE con sufijos que los identifiquen y configurar los puentes de las stanzas deseadas invirtiendo los puertos tx y rx. 
+```
+//Debian 12
+wget http://dvswitch.org/bookworm
+chmod +x bookworm
+./bookworm
+apt install dvswitch-server
+
+// Debian 13
+wget http://dvswitch.org/trixie
+chmod +x trixie
+./trixie
+apt install dvswitch-server
+``` 
 
 Maneja tres logs fundamentales mas populares, YSF, Echolink (instalado en linux con TLB) y DVSwitch Server, sección MMDVM_BRIDGE, detecta puentes entre de modalidades con el criterio explicado anteriormente.
 
