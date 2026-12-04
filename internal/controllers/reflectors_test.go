@@ -765,6 +765,39 @@ func TestDVSwitchNetworkRowsUseBridgeLogMetrics(t *testing.T) {
 	}
 }
 
+func TestDVSwitchParsesDStarHeaderWithEmptyRepeaterField(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UTC().Truncate(time.Second)
+	stamp := func(d time.Duration) string { return now.Add(d).Format("2006-01-02 15:04:05.000") }
+	log := fmt.Sprintf(
+		"M: %s D-Star, received network header from WB4LA   /     to CQCQCQ   via XLX173 C\n"+
+			"M: %s D-Star, received network end of transmission, 12.3 seconds, 0%% packet loss, BER: 0.0%%\n",
+		stamp(-20*time.Second), stamp(-8*time.Second),
+	)
+	if err := os.WriteFile(filepath.Join(dir, "MMDVM_Bridge-"+now.Format("2006-01-02")+".log"), []byte(log), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewReflectorService(ReflectorConfig{DMRLogDir: dir, EchoLinkCommand: "/nonexistent/tlbcmd"})
+	e := echo.New()
+	rec := httptest.NewRecorder()
+	if err := service.GetStatus(e.NewContext(httptest.NewRequest("GET", "/", nil), rec)); err != nil {
+		t.Fatal(err)
+	}
+	var response DashboardStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.DVSwitchLastTX) != 1 {
+		t.Fatalf("DVSwitch network rows = %+v, want the D-Star transmission", response.DVSwitchLastTX)
+	}
+	entry := response.DVSwitchLastTX[0]
+	if entry.Mode != "D-Star" || entry.Callsign != "WB4LA" || entry.Target != "CQCQCQ" ||
+		entry.Duration != "12.3" || entry.Source != "Net" || entry.Loss != "0%" || entry.BER != "0.0%" {
+		t.Fatalf("DVSwitch D-Star row = %+v, want parsed network header and metrics", entry)
+	}
+}
+
 func TestLogTimesAndFilesUseUTC(t *testing.T) {
 	local := time.FixedZone("local", -5*60*60)
 	ts, err := parseLogTime("2026-11-23 01:00:00.123", local)
