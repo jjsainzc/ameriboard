@@ -792,7 +792,7 @@ func TestDVSwitchParsesDStarHeaderWithEmptyRepeaterField(t *testing.T) {
 		t.Fatalf("DVSwitch network rows = %+v, want the D-Star transmission", response.DVSwitchLastTX)
 	}
 	entry := response.DVSwitchLastTX[0]
-	if entry.Mode != "D-Star" || entry.Callsign != "WB4LA" || entry.Target != "CQCQCQ" ||
+	if entry.Mode != "D-Star" || entry.Callsign != "WB4LA" || entry.Target != "via XLX173 C" ||
 		entry.Duration != "12.3" || entry.Source != "Net" || entry.Loss != "0%" || entry.BER != "0.0%" {
 		t.Fatalf("DVSwitch D-Star row = %+v, want parsed network header and metrics", entry)
 	}

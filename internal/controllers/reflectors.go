@@ -106,6 +106,8 @@ type ReflectorConfig struct {
 	EchoLinkHistoryFile   string
 	EchoLinkNodesFile     string
 	EchoLinkPermanentFile string
+	RadioIDNamesFile      string
+	RadioIDURL            string
 	BridgeConfigDir       string
 	Monitoring            *monitoring.Options
 }
@@ -115,6 +117,7 @@ type ReflectorService struct {
 	cfg              ReflectorConfig
 	echoLinkHistory  *echoLinkHistoryStore
 	echoLinkNodes    *echoLinkNodeDirectory
+	radioIDNames     *radioIDDirectory
 	retryMu          sync.Mutex
 	echoLinkActionMu sync.Mutex
 	retries          map[string]*echoLinkRetry
@@ -127,6 +130,10 @@ func NewReflectorService(cfg ReflectorConfig) *ReflectorService {
 	service := &ReflectorService{cfg: cfg, retries: make(map[string]*echoLinkRetry), retryInterval: echoLinkRetryInterval, processRoot: "/proc"}
 	if cfg.EchoLinkHistoryFile != "" {
 		service.echoLinkHistory = newEchoLinkHistoryStore(cfg.EchoLinkHistoryFile)
+	}
+	if cfg.RadioIDNamesFile != "" {
+		service.radioIDNames = newRadioIDDirectory(cfg.RadioIDNamesFile)
+		service.radioIDNames.url = cfg.RadioIDURL
 	}
 	return service
 }
@@ -311,7 +318,7 @@ var (
 	// MMDVM_Bridge: inicio y fin de transmisión en los modos de DVSwitch.
 	dvSwitchBeginTxRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+Begin TX:.*?src=(\d+).*?dst=([A-Z0-9\-/]+).*?metadata=([A-Z0-9\-/]+)`)
 	dvSwitchTxOffRe         = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+TX state = OFF(?:,\s+DMR frame count was\s+(\d+)\s+frames)?`)
-	dvSwitchNetworkHeaderRe = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network header from\s+([A-Z0-9-]+)(?:\s+/\s*[A-Z]*)?\s+to\s+([A-Z0-9/]+)`)
+	dvSwitchNetworkHeaderRe = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network header from\s+([A-Z0-9-]+)(?:\s+/\s*[A-Z]*)?\s+to\s+([A-Z0-9/]+)(?:\s+(via\s+.+))?`)
 	dvSwitchNetworkTXRe     = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network transmission from\s+([A-Z0-9-]+)\s+to TG\s+([A-Z0-9-]+)`)
 	dvSwitchNetworkDataRe   = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network data from\s+([A-Z0-9-]+)\s+to\s+([A-Z0-9-]+)\s+at\s+([A-Z0-9-]+)`)
 	dvSwitchNetworkEndRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network end of transmission`)
@@ -1270,10 +1277,14 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		for scanner.Scan() {
 			line := strings.TrimRight(scanner.Text(), "\r\n")
 
-			if m := dvSwitchNetworkHeaderRe.FindStringSubmatch(line); options.DVSwitch && len(m) == 5 {
+			if m := dvSwitchNetworkHeaderRe.FindStringSubmatch(line); options.DVSwitch && len(m) == 6 {
 				if ts, err := parseLogTime(m[1], now.Location()); err == nil {
+					target := strings.TrimSpace(m[4])
+					if strings.EqualFold(target, "CQCQCQ") && strings.TrimSpace(m[5]) != "" {
+						target = strings.TrimSpace(m[5])
+					}
 					pendingDVSwitchNetworkTx = &activeDVSwitchNetworkTx{
-						mode: m[2], callsign: m[3], target: m[4], start: ts,
+						mode: m[2], callsign: m[3], target: target, start: ts,
 					}
 				}
 				continue
@@ -1537,6 +1548,19 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 	sort.SliceStable(ysfTX, func(i, j int) bool { return ysfTX[i].timestamp.After(ysfTX[j].timestamp) })
 	sort.SliceStable(dmrTX, func(i, j int) bool { return dmrTX[i].timestamp.After(dmrTX[j].timestamp) })
 	sort.SliceStable(dvSwitchTX, func(i, j int) bool { return dvSwitchTX[i].timestamp.After(dvSwitchTX[j].timestamp) })
+
+	// Completar la columna Nombre con el catálogo de radioid.net; los
+	// indicativos desconocidos se consultan en segundo plano para el
+	// siguiente sondeo.
+	if s.radioIDNames != nil && options.DVSwitch {
+		for i := range dvSwitchTX {
+			if name := s.radioIDNames.name(dvSwitchTX[i].Callsign); name != "" {
+				dvSwitchTX[i].Name = name
+			} else {
+				s.radioIDNames.ensure(dvSwitchTX[i].Callsign)
+			}
+		}
+	}
 	sort.Slice(combined, func(i, j int) bool {
 		return combined[i].Time > combined[j].Time
 	})

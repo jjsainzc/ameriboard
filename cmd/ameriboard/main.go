@@ -100,6 +100,7 @@ func run() error {
 		EchoLinkHistoryFile:   filepath.Join(*stateDir, "echolink-history.json"),
 		EchoLinkNodesFile:     filepath.Join(*stateDir, "echolink_nodes.json"),
 		EchoLinkPermanentFile: filepath.Join(*stateDir, "echolink-permanent.json"),
+		RadioIDNamesFile:      filepath.Join(*stateDir, "radioid_names.json"),
 		BridgeConfigDir:       "/opt",
 		Monitoring:            mainSettings.Monitoring,
 	})

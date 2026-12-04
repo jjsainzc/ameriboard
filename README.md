@@ -121,8 +121,16 @@ Los directorios de logs deben existir y ser legibles para el usuario del
 servidor. La tabla DVSwitch toma la modalidad del registro de cada transmisión
 y solo presenta las modalidades que aparecen en el log configurado en
 `dmr_log_dir`. Acepta transmisiones locales (`Begin TX`/`TX state = OFF`) y de
-red (`received ...`/`end of transmission`). Nombre y origen se muestran como
-`—` si el log no los proporciona; pérdida y BER se completan cuando están presentes.
+red (`received ...`/`end of transmission`). Origen se muestra como `—` si el
+log no lo proporciona; pérdida y BER se completan cuando están presentes.
+El nombre se obtiene consultando el indicativo (o el DMR ID numérico) en el
+API público de radioid.net; los nombres encontrados se guardan en
+`radioid_names.json` dentro de `--state-dir` y se reutilizan sin volver a
+consultar. Los indicativos desconocidos se consultan en segundo plano y
+aparecen en el siguiente sondeo; si la consulta falla o no hay resultado se
+muestra `—` y se reintenta tras 15 minutos.
+En encabezados D-Star, si `CQCQCQ` va seguido de `via ...`, el destino muestra
+solo ese sufijo.
 El encabezado YSF toma el nombre, ID y descripción de `[Info]` en
 `ysf_reflector_config`. Las rutas predeterminadas `/etc/YSFReflector.ini` y
 `/etc/YSFreflector.ini` se admiten para instalaciones existentes; si la ruta
