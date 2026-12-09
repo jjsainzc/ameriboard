@@ -318,11 +318,13 @@ var (
 	// MMDVM_Bridge: inicio y fin de transmisión en los modos de DVSwitch.
 	dvSwitchBeginTxRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+Begin TX:.*?src=(\d+).*?dst=([A-Z0-9\-/]+).*?metadata=([A-Z0-9\-/]+)`)
 	dvSwitchTxOffRe         = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+TX state = OFF(?:,\s+DMR frame count was\s+(\d+)\s+frames)?`)
-	dvSwitchNetworkHeaderRe = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network header from\s+([A-Z0-9-]+)(?:\s+/\s*[A-Z]*)?\s+to\s+([A-Z0-9/]+)(?:\s+(via\s+.+))?`)
-	dvSwitchNetworkTXRe     = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network transmission from\s+([A-Z0-9-]+)\s+to TG\s+([A-Z0-9-]+)`)
-	dvSwitchNetworkDataRe   = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network data from\s+([A-Z0-9-]+)\s+to\s+([A-Z0-9-]+)\s+at\s+([A-Z0-9-]+)`)
-	dvSwitchNetworkEndRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+received network end of transmission`)
-	dvSwitchMetricModeRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),`)
+	dvSwitchVoiceHeaderRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network voice header from\s+([A-Z0-9-]+)\s+to\s+(?:TG\s+)?([A-Z0-9-]+)(?:\s+(via\s+.+))?`)
+	dvSwitchNetworkHeaderRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network header from\s+([A-Z0-9-]+)(?:\s+/\s*[A-Z]*)?\s+to\s+([A-Z0-9/]+)(?:\s+(via\s+.+))?`)
+	dvSwitchNetworkLateEntryRe = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network late entry from\s+([A-Z0-9-]+)\s+to TG\s+([A-Z0-9-]+)`)
+	dvSwitchNetworkTXRe        = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network transmission from\s+([A-Z0-9-]+)\s+to TG\s+([A-Z0-9-]+)`)
+	dvSwitchNetworkDataRe      = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network data from\s+([A-Z0-9-]+)\s+to\s+([A-Z0-9-]+)\s+at\s+([A-Z0-9-]+)`)
+	dvSwitchNetworkEndRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network end of (?:voice )?transmission`)
+	dvSwitchMetricModeRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,`)
 	durationMetricRe        = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*seconds`)
 	lossMetricRe            = regexp.MustCompile(`(\d+(?:\.\d+)?)%\s*packet loss`)
 	berMetricRe             = regexp.MustCompile(`BER:\s*(\d+(?:\.\d+)?)%`)
@@ -1277,6 +1279,15 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		for scanner.Scan() {
 			line := strings.TrimRight(scanner.Text(), "\r\n")
 
+			if m := dvSwitchVoiceHeaderRe.FindStringSubmatch(line); options.DVSwitch && len(m) == 6 {
+				if ts, err := parseLogTime(m[1], now.Location()); err == nil {
+					target := "TG " + m[4]
+					pendingDVSwitchNetworkTx = &activeDVSwitchNetworkTx{
+						mode: m[2], callsign: m[3], target: target, start: ts,
+					}
+				}
+				continue
+			}
 			if m := dvSwitchNetworkHeaderRe.FindStringSubmatch(line); options.DVSwitch && len(m) == 6 {
 				if ts, err := parseLogTime(m[1], now.Location()); err == nil {
 					target := strings.TrimSpace(m[4])
@@ -1285,6 +1296,20 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 					}
 					pendingDVSwitchNetworkTx = &activeDVSwitchNetworkTx{
 						mode: m[2], callsign: m[3], target: target, start: ts,
+					}
+				}
+				continue
+			}
+			if m := dvSwitchNetworkLateEntryRe.FindStringSubmatch(line); options.DVSwitch && len(m) == 5 {
+				if ts, err := parseLogTime(m[1], now.Location()); err == nil {
+					target := "TG " + m[4]
+					if pendingDVSwitchNetworkTx == nil ||
+						pendingDVSwitchNetworkTx.mode != m[2] ||
+						pendingDVSwitchNetworkTx.callsign != m[3] ||
+						pendingDVSwitchNetworkTx.target != target {
+						pendingDVSwitchNetworkTx = &activeDVSwitchNetworkTx{
+							mode: m[2], callsign: m[3], target: target, start: ts,
+						}
 					}
 				}
 				continue

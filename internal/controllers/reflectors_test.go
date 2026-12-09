@@ -765,6 +765,41 @@ func TestDVSwitchNetworkRowsUseBridgeLogMetrics(t *testing.T) {
 	}
 }
 
+func TestDVSwitchParsesDMRSlotNetworkHeaderAndEnd(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UTC().Truncate(time.Second)
+	stamp := func(d time.Duration) string { return now.Add(d).Format("2006-01-02 15:04:05.000") }
+	log := fmt.Sprintf(
+		"M: %s DMR Slot 2, received network voice header from WA2RAH to TG 37030\n"+
+			"M: %s DMR Slot 2, network watchdog has expired, 23.6 seconds, 7%% packet loss, BER: 0.0%%\n"+
+			"M: %s DMR Slot 2, received network late entry from WA2RAH to TG 37030\n"+
+			"M: %s DMR Slot 2, received network end of voice transmission, 8.8 seconds, 4%% packet loss, BER: 0.0%%\n",
+		stamp(-40*time.Second), stamp(-16*time.Second), stamp(-15*time.Second), stamp(-7*time.Second),
+	)
+	if err := os.WriteFile(filepath.Join(dir, "MMDVM_Bridge-"+now.Format("2006-01-02")+".log"), []byte(log), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewReflectorService(ReflectorConfig{DMRLogDir: dir, EchoLinkCommand: "/nonexistent/tlbcmd"})
+	e := echo.New()
+	rec := httptest.NewRecorder()
+	if err := service.GetStatus(e.NewContext(httptest.NewRequest("GET", "/", nil), rec)); err != nil {
+		t.Fatal(err)
+	}
+	var response DashboardStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.DVSwitchLastTX) != 1 {
+		t.Fatalf("DVSwitch DMR rows = %+v, want one network transmission", response.DVSwitchLastTX)
+	}
+	entry := response.DVSwitchLastTX[0]
+	if entry.Mode != "DMR" || entry.Callsign != "WA2RAH" || entry.Target != "TG 37030" ||
+		entry.Duration != "8.8" || entry.Source != "Net" || entry.Loss != "4%" || entry.BER != "0.0%" {
+		t.Fatalf("DVSwitch DMR row = %+v, want parsed DMR Slot 2 network header and end", entry)
+	}
+}
+
 func TestDVSwitchParsesDStarHeaderWithEmptyRepeaterField(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now().UTC().Truncate(time.Second)
