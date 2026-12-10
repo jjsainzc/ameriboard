@@ -624,7 +624,9 @@ func (h *Handler) profileStatus(c echo.Context) error {
 		} else {
 			req.Header.Set("Authorization", "Bearer "+p.Token)
 		}
-		response, err := h.client.Do(req)
+		statusClient := *h.client
+		statusClient.Timeout = 30 * time.Second
+		response, err := statusClient.Do(req)
 		if err != nil {
 			return echo.NewHTTPError(http.StatusBadGateway, "No se puede conectar al sitio remoto").SetInternal(err)
 		}
@@ -636,8 +638,22 @@ func (h *Handler) profileStatus(c echo.Context) error {
 			return echo.NewHTTPError(http.StatusBadGateway, "El sitio remoto no confirmó la selección de modalidades")
 		}
 		data, err := io.ReadAll(io.LimitReader(response.Body, 2*1024*1024+1))
-		if err != nil || len(data) > 2*1024*1024 || !json.Valid(data) {
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "No se pudo completar la lectura del sitio remoto").SetInternal(err)
+		}
+		if len(data) > 2*1024*1024 || !json.Valid(data) {
 			return echo.NewHTTPError(http.StatusBadGateway, "Respuesta inválida del sitio remoto")
+		}
+		if !selection.DVSwitch {
+			var status map[string]json.RawMessage
+			if err := json.Unmarshal(data, &status); err != nil || status == nil {
+				return echo.NewHTTPError(http.StatusBadGateway, "Respuesta inválida del sitio remoto")
+			}
+			status["dvSwitchBridges"] = json.RawMessage("[]")
+			data, err = json.Marshal(status)
+			if err != nil {
+				return echo.NewHTTPError(http.StatusInternalServerError, "No se pudo procesar la respuesta del sitio remoto").SetInternal(err)
+			}
 		}
 		if p.Header != nil && (p.Header.Title != "" || p.Header.Subtitle != "" ||
 			p.Header.Badge != "" || p.Header.DVSwitchTitle != "" || p.Header.NXDNTitle != "" ||

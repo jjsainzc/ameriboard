@@ -334,6 +334,9 @@ Desde el selector del dashboard se puede volver al sitio local en cualquier
 momento. Un sitio remoto inaccesible muestra un error solo para ese sitio; no
 impide consultar los demás. Cuando una fuente de telemetría remota falla, el
 sitio remoto devuelve los datos restantes junto con sus advertencias.
+Si una lectura remota tarda más de cinco segundos, el dashboard espera a que
+termine antes de iniciar la siguiente, sin cancelar la lectura en curso. El
+plazo máximo para recibir la respuesta de telemetría remota es de 30 segundos.
 El botón **Refrescar datos** consulta inmediatamente el sitio seleccionado,
 además de la actualización automática cada cinco segundos.
 

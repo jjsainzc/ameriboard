@@ -112,4 +112,35 @@ describe('ReflectorService', () => {
     expect(service.data()).toBeNull();
     expect(service.loading()).toBe(false);
   });
+
+  it('lets a slow poll finish and cancels it when changing sites', () => {
+    vi.useFakeTimers();
+    try {
+      const service = TestBed.inject(ReflectorService);
+      service.selectProfile('remote');
+      const subscription = service.pollStatus(5000).subscribe();
+      const slow = http.expectOne('/ameriboard/api/profiles/remote/status');
+      vi.advanceTimersByTime(10000);
+      expect(slow.cancelled).toBe(false);
+      http.expectNone('/ameriboard/api/profiles/remote/status');
+      slow.flush({
+        header: { title: 'Remoto', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+        stats: { ysfConnectedNow: 0, ysfTx24h: 0, dmrTx24h: 0, stations24h: 0 }
+      });
+      expect(service.data()?.header.title).toBe('Remoto');
+
+      vi.advanceTimersByTime(5000);
+      const next = http.expectOne('/ameriboard/api/profiles/remote/status');
+      service.selectProfile('');
+      expect(next.cancelled).toBe(true);
+      http.expectOne('/ameriboard/api/reflector-status').flush({
+        header: { title: 'Local', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+        stats: { ysfConnectedNow: 0, ysfTx24h: 0, dmrTx24h: 0, stations24h: 0 }
+      });
+      expect(service.data()?.header.title).toBe('Local');
+      subscription.unsubscribe();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

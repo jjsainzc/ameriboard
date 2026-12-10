@@ -1,7 +1,7 @@
 import { Injectable, inject, signal, DestroyRef } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
-import { BehaviorSubject, Subject, Observable, interval, merge, switchMap, startWith, catchError, of, tap, map, shareReplay } from 'rxjs';
+import { BehaviorSubject, Subject, Observable, interval, merge, switchMap, exhaustMap, startWith, catchError, of, tap, map, shareReplay } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReflectorDashboardData, YsfStation, YsfActivity, DmrActivity, DVSwitchActivity, DVSwitchBridge, EchoLinkStation, EchoLinkLastHeard } from '../models/reflector.model';
 
@@ -163,7 +163,7 @@ export class ReflectorService {
     return this.selectedProfile.pipe(
       switchMap(profileId => merge(interval(periodMs), this.refreshRequests).pipe(
         startWith(0),
-        switchMap(() => this.fetchStatusOnce(profileId))
+        exhaustMap(() => this.fetchStatusOnce(profileId))
       )),
       shareReplay({ bufferSize: 1, refCount: true }),
       takeUntilDestroyed(this.destroyRef)

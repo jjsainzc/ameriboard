@@ -142,6 +142,66 @@ func TestRemoteMonitoringSelectionAndLegacyServer(t *testing.T) {
 	}
 }
 
+func TestRemoteDisabledDVSwitchHidesLegacyBridgeData(t *testing.T) {
+	store := NewStore(t.TempDir())
+	profile, err := store.save(Profile{
+		Name: "Sitio", URL: "https://remote.example", Password: "12345678", Visible: true,
+		Monitoring: &monitoring.Options{EchoLink: true},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(store)
+	handler.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		headers := make(http.Header)
+		body := `{"selectiveMonitoring":true}`
+		if strings.HasSuffix(r.URL.Path, "/status") {
+			headers.Set("X-Ameriboard-Selective-Monitoring", "1")
+			body = `{"header":{},"stats":{},"echolinkAvailable":true,"dvSwitchBridges":[{"modeA":"DMR","modeB":"YSF"}]}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: headers, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	e := echo.New()
+	handler.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/profiles/"+profile.ID+"/status", nil))
+	var status controllers.DashboardStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || len(status.DVSwitchBridges) != 0 || !status.EchoLinkAvailable {
+		t.Fatalf("disabled DVSwitch bridges or EchoLink status: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestRemoteStatusAllowsSlowResponseBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"header":{},`)
+		w.(http.Flusher).Flush()
+		select {
+		case <-time.After(4200 * time.Millisecond):
+			_, _ = io.WriteString(w, `"stats":{}}`)
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	store := NewStore(t.TempDir())
+	profile, err := store.save(Profile{Name: "Lento", URL: server.URL, Password: "12345678", Visible: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(store)
+	handler.client.Transport = http.DefaultTransport
+	e := echo.New()
+	handler.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/profiles/"+profile.ID+"/status", nil))
+	if rec.Code != http.StatusOK || !json.Valid(rec.Body.Bytes()) {
+		t.Fatalf("slow remote response: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestPublicIP(t *testing.T) {
 	for address, want := range map[string]bool{
 		"127.0.0.1": false, "10.0.0.1": false, "169.254.169.254": false,
