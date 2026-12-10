@@ -292,8 +292,9 @@ entorno, sin modificar esos archivos.
 
 En **Modalidades a monitorear** se pueden activar o desactivar YSF (incluido
 pYSF), NXDN, EchoLink y DVSwitch. Las modalidades desactivadas no se consultan
-ni se muestran. Las instalaciones y perfiles existentes mantienen todas
-activadas por defecto. El registro compartido de MMDVM se sigue leyendo para
+ni se muestran, incluidos los puentes configurados de DVSwitch. Las
+instalaciones y perfiles existentes mantienen todas activadas por defecto. El
+registro compartido de MMDVM se sigue leyendo para
 obtener tráfico YSF cuando YSF está activo, aunque DVSwitch esté desactivado.
 La sección del reflector YSF C++ solo se muestra cuando está activo y su registro
 está disponible, aunque exista tráfico YSF en MMDVM. La tarjeta superior YSF

@@ -121,10 +121,10 @@ func TestReflectorStatusIncludesConfiguredBridgesWithoutLogs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "DVSwitch.ini"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
-	disabled := monitoring.Options{}
+	enabled := monitoring.Options{DVSwitch: true}
 	service := NewReflectorService(ReflectorConfig{
 		BridgeConfigDir: root, YSFLogDir: root, DMRLogDir: root, EchoLinkCommand: "/nonexistent/tlbcmd",
-		Monitoring: &disabled,
+		Monitoring: &enabled,
 	})
 	e := echo.New()
 	rec := httptest.NewRecorder()
@@ -138,5 +138,31 @@ func TestReflectorStatusIncludesConfiguredBridgesWithoutLogs(t *testing.T) {
 	want := []DVSwitchBridge{{ModeA: "DMR", ModeB: "YSF"}}
 	if !reflect.DeepEqual(response.DVSwitchBridges, want) {
 		t.Fatalf("status bridges = %+v, want %+v", response.DVSwitchBridges, want)
+	}
+}
+
+func TestReflectorStatusSkipsBridgesWhenDVSwitchDisabled(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "MMDVM_Bridge-1")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "DVSwitch.ini"), []byte("[DMR]\ntxPort=bad\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	enabled := monitoring.Options{DVSwitch: true}
+	service := NewReflectorService(ReflectorConfig{BridgeConfigDir: root, Monitoring: &enabled})
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("X-Ameriboard-Monitoring", `{"ysf":false,"nxdn":false,"echolink":false,"dvSwitch":false}`)
+	rec := httptest.NewRecorder()
+	if err := service.GetStatus(echo.New().NewContext(req, rec)); err != nil {
+		t.Fatal(err)
+	}
+	var response DashboardStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.DVSwitchBridges) != 0 || len(response.Warnings) != 0 {
+		t.Fatalf("disabled DVSwitch bridges were read: %+v", response)
 	}
 }

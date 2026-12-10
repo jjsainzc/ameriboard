@@ -90,8 +90,11 @@ describe('SiteAdminComponent', () => {
       name: 'Sitio', url: 'https://example.org/ameriboard', password: 'a secure password', visible: false,
       title: 'Mi reflector', subtitle: '', badge: 'Zona', dvSwitchTitle: 'Actividad remota', nxdnTitle: 'NXDN remoto',
       echolinkTitle: 'EchoLink remoto',
-      monitoring: { ...DEFAULT_MONITORING, echolink: false, dvSwitch: false }
+      monitoring: { ...DEFAULT_MONITORING }
     });
+    const remoteForm = fixture.nativeElement.querySelector('#site-name').closest('form');
+    (remoteForm.querySelector('input[formControlName="echolink"]') as HTMLInputElement).click();
+    (remoteForm.querySelector('input[formControlName="dvSwitch"]') as HTMLInputElement).click();
     component.save();
     const create = http.expectOne(request => request.method === 'POST' && request.url.endsWith('/api/admin/profiles'));
     expect(create.request.body.visible).toBe(false);

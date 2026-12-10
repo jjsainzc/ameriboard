@@ -27,6 +27,14 @@ func TestRemoteMonitoringSelectionReachesStatusCollector(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	bridgeDir := filepath.Join(dir, "MMDVM_Bridge-1")
+	if err := os.Mkdir(bridgeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bridgeDir, "DVSwitch.ini"),
+		[]byte("[DMR]\ntxPort=1\nrxPort=2\n[YSF]\ntxPort=2\nrxPort=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	marker := filepath.Join(dir, "echo-called")
 	command := filepath.Join(dir, "tlbcmd")
 	if err := os.WriteFile(command, []byte("#!/bin/sh\ntouch \""+marker+"\"\n"), 0o700); err != nil {
@@ -64,11 +72,27 @@ func TestRemoteMonitoringSelectionReachesStatusCollector(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rec.Code != http.StatusOK || status.YSFAvailable || status.YSFTrafficAvailable ||
-		status.EchoLinkAvailable || !status.DMRAvailable {
+		status.EchoLinkAvailable || !status.DMRAvailable || len(status.DVSwitchBridges) != 1 {
 		t.Fatalf("remote selection not enforced: %d %s", rec.Code, rec.Body)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("remote EchoLink was queried: %v", err)
+	}
+
+	profile.Monitoring = &monitoring.Options{EchoLink: true}
+	if _, err := localStore.save(profile, profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	local.ServeHTTP(rec, httptest.NewRequest("GET", "https://local.example/api/profiles/"+profile.ID+"/status", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || status.DMRAvailable || len(status.DVSwitchBridges) != 0 || !status.EchoLinkAvailable {
+		t.Fatalf("disabling remote DVSwitch affected EchoLink or left bridges visible: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("enabled remote EchoLink was not queried: %v", err)
 	}
 }
 
