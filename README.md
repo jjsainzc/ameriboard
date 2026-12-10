@@ -317,7 +317,8 @@ tokens continúan funcionando. Las
 credenciales y perfiles se guardan bajo `/var/lib/ameriboard` en archivos
 accesibles únicamente al propietario del servicio. No incluya contraseñas en URLs.
 
-Tras iniciar sesión, cree o edite los perfiles y elija su visibilidad.
+Tras iniciar sesión, agregue o edite perfiles en la ventana emergente y elija
+su visibilidad. Puede cerrarla con **Cancelar** o la tecla Escape.
 Opcionalmente, cada perfil permite definir el título, subtítulo y etiqueta de
 su cabecera en este dashboard, además de títulos para las tablas DVSwitch y conectados NXDN. Los
 campos vacíos conservan los valores del sitio remoto; el estado del puente y la

@@ -2,7 +2,7 @@
   <a routerLink="/">Volver al dashboard</a>
   <h1>Administrar sitios</h1>
   <p>Advertencia: con HTTP las contraseñas y sesiones viajan sin cifrar. Usa HTTPS siempre que sea posible.</p>
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (error() && !siteFormOpen()) { <p class="error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p role="status">{{ notice() }}</p> }
 
   @if (!authenticated() && setupRequired()) {
@@ -57,7 +57,6 @@
         </label>
         <fieldset formGroupName="monitoring">
           <legend>Modalidades a monitorear en este sitio</legend>
-          <p>La selección solo restringe las modalidades activadas en el sitio remoto. Para mostrar una modalidad, también debe estar disponible allí.</p>
           <label class="check"><input type="checkbox" formControlName="ysf" /> YSF</label>
           <label class="check"><input type="checkbox" formControlName="nxdn" /> NXDN</label>
           <label class="check"><input type="checkbox" formControlName="echolink" /> EchoLink</label>
@@ -92,11 +91,12 @@
     @if (!siteFormOpen()) {
       <button type="button" class="btn-dark" data-icon="➕" (click)="add()" [disabled]="busy()">Agregar sitio</button>
     }
-    @if (siteFormOpen()) {
-    <h2>{{ editing() ? 'Editar sitio' : 'Agregar sitio' }}</h2>
+    <dialog #siteDialog aria-labelledby="site-dialog-title" (cancel)="cancelDialog($event)">
+    <h2 id="site-dialog-title">{{ editing() ? 'Editar sitio' : 'Agregar sitio' }}</h2>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <form [formGroup]="siteForm" (ngSubmit)="save()">
       <label for="site-name">Nombre
-        <input id="site-name" formControlName="name" maxlength="100" />
+        <input id="site-name" formControlName="name" maxlength="100" autofocus />
       </label>
       <label for="site-url">Dirección HTTP o HTTPS del sitio remoto
         <input id="site-url" type="url" formControlName="url" placeholder="https://ejemplo.org" />
@@ -113,6 +113,7 @@
       </label>
       <fieldset formGroupName="monitoring">
         <legend>Modalidades a monitorear en este sitio</legend>
+        <p>La selección solo restringe las modalidades activadas en el sitio remoto. Para mostrar una modalidad, también debe estar disponible allí.</p>
         <label class="check"><input type="checkbox" formControlName="ysf" /> YSF</label>
         <label class="check"><input type="checkbox" formControlName="nxdn" /> NXDN</label>
         <label class="check"><input type="checkbox" formControlName="echolink" /> EchoLink</label>
@@ -145,6 +146,6 @@
         <button type="button" class="btn-dark" data-icon="✕" (click)="cancel()" [disabled]="busy()">Cancelar</button>
       </div>
     </form>
-    }
+    </dialog>
   }
 </main>

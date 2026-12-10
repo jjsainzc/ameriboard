@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -33,6 +33,9 @@ interface MainSettings {
     button:disabled { opacity: .6; cursor: not-allowed; }
     .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
     .error { color: #fca5a5; }
+    dialog { box-sizing: border-box; width: min(42rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; color: #e2e8f0; background: #131724; border: 1px solid #64748b; border-radius: .5rem; }
+    dialog::backdrop { background: rgb(0 0 0 / 75%); }
+    dialog form { border: 0; padding: 0; margin-bottom: 0; }
   `
 })
 export class SiteAdminComponent {
@@ -43,6 +46,7 @@ export class SiteAdminComponent {
   private readonly base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
   private readonly url = `${this.base}/api/admin`;
   private readonly headers = new HttpHeaders({ 'X-Ameriboard-Request': '1' });
+  private readonly siteDialog = viewChild<ElementRef<HTMLDialogElement>>('siteDialog');
 
   readonly authenticated = signal(false);
   readonly setupRequired = signal(false);
@@ -106,11 +110,13 @@ export class SiteAdminComponent {
     this.http.get<SiteProfile[]>(`${this.url}/profiles`).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: sites => {
         this.sites.set(sites);
+        this.busy.set(false);
         this.authenticated.set(true);
         this.error.set('');
         this.loadMainSettings();
       },
       error: err => {
+        this.busy.set(false);
         this.authenticated.set(false);
         if (err instanceof HttpErrorResponse && err.status === 401) {
           this.http.get<{ required: boolean }>(`${this.url}/setup`)
@@ -185,20 +191,29 @@ export class SiteAdminComponent {
       monitoring: site.monitoring ?? DEFAULT_MONITORING
     });
     this.error.set('');
+    this.siteDialog()?.nativeElement.showModal();
   }
 
   cancel(): void {
+    const dialog = this.siteDialog()?.nativeElement;
+    if (dialog?.open) { dialog.close(); }
     this.siteFormOpen.set(false);
     this.editing.set(null);
-    this.siteForm.reset({ name: '', url: '', password: '', visible: false, title: '', subtitle: '', badge: '', dvSwitchTitle: '', nxdnTitle: '', monitoring: DEFAULT_MONITORING });
+    this.siteForm.reset({ name: '', url: '', password: '', visible: false, title: '', subtitle: '', badge: '', dvSwitchTitle: '', nxdnTitle: '', echolinkTitle: '', monitoring: DEFAULT_MONITORING });
     this.sitePasswordVisible.set(false);
     this.error.set('');
+  }
+
+  cancelDialog(event: Event): void {
+    event.preventDefault();
+    if (!this.busy()) { this.cancel(); }
   }
 
   add(): void {
     this.cancel();
     this.deleting.set(null);
     this.siteFormOpen.set(true);
+    this.siteDialog()?.nativeElement.showModal();
   }
 
   save(): void {
@@ -206,13 +221,13 @@ export class SiteAdminComponent {
     this.busy.set(true);
     this.error.set('');
     const id = this.editing();
-    const { name, url, password, visible, title, subtitle, badge, dvSwitchTitle, nxdnTitle, monitoring } = this.siteForm.getRawValue();
-    const profile = { name, url, password, visible, monitoring, header: { title, subtitle, badge, dvSwitchTitle, nxdnTitle } };
+    const { name, url, password, visible, title, subtitle, badge, dvSwitchTitle, nxdnTitle, echolinkTitle, monitoring } = this.siteForm.getRawValue();
+    const profile = { name, url, password, visible, monitoring, header: { title, subtitle, badge, dvSwitchTitle, nxdnTitle, echolinkTitle } };
     const request = id
       ? this.http.put(`${this.url}/profiles/${encodeURIComponent(id)}`, profile, { headers: this.headers })
       : this.http.post(`${this.url}/profiles`, profile, { headers: this.headers });
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.busy.set(false); this.cancel(); this.load(); },
+      next: () => { this.cancel(); this.load(); },
       error: err => this.fail(err, 'No se pudo guardar el perfil.')
     });
   }
@@ -247,10 +262,11 @@ export class SiteAdminComponent {
     this.busy.set(false);
     const message = error instanceof HttpErrorResponse && typeof error.error?.message === 'string'
       ? error.error.message : '';
-    this.error.set(message || fallback);
     if (error instanceof HttpErrorResponse && error.status === 401 && this.authenticated()) {
+      this.cancel();
       this.authenticated.set(false);
       this.mainSettingsLoaded.set(false);
     }
+    this.error.set(message || fallback);
   }
 }
