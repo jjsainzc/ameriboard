@@ -638,6 +638,7 @@ describe('ReflectorDashboardComponent', () => {
     TestBed.inject(ReflectorService).fetchStatusOnce().subscribe();
     http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush({
       ...status, ysfAvailable: true, ysfTrafficAvailable: true, dmrAvailable: false, echolinkAvailable: true,
+      dvSwitchBridges: [{ modeA: 'DMR', modeB: 'YSF' }],
       echolinkConnectedList: [{ number: '1', user: 'W2LRC-R', attribute: '' }, { number: '2', user: 'KQ4HPI-R', attribute: '' }]
     });
     fixture.detectChanges();
@@ -646,6 +647,7 @@ describe('ReflectorDashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('.border-emerald')).toBeNull();
     expect(fixture.nativeElement.querySelector('.echolink-kpi .kpi-value').textContent.trim()).toBe('2');
     expect(fixture.nativeElement.querySelector('.dvswitch-table')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.bridge-badge')?.textContent).toContain('DMR ↔ YSF');
     expect(fixture.nativeElement.querySelector('#echolink-title')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#echolink-history-title')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();

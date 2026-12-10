@@ -121,10 +121,10 @@ func TestReflectorStatusIncludesConfiguredBridgesWithoutLogs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "DVSwitch.ini"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
-	enabled := monitoring.Options{DVSwitch: true}
+	disabled := monitoring.Options{}
 	service := NewReflectorService(ReflectorConfig{
 		BridgeConfigDir: root, YSFLogDir: root, DMRLogDir: root, EchoLinkCommand: "/nonexistent/tlbcmd",
-		Monitoring: &enabled,
+		Monitoring: &disabled,
 	})
 	e := echo.New()
 	rec := httptest.NewRecorder()
@@ -141,13 +141,14 @@ func TestReflectorStatusIncludesConfiguredBridgesWithoutLogs(t *testing.T) {
 	}
 }
 
-func TestReflectorStatusSkipsBridgesWhenDVSwitchDisabled(t *testing.T) {
+func TestReflectorStatusIncludesBridgesWhenRemoteMonitoringDisabled(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "MMDVM_Bridge-1")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "DVSwitch.ini"), []byte("[DMR]\ntxPort=bad\n"), 0600); err != nil {
+	config := "[DMR]\ntxPort=31102\nrxPort=31105\n[YSF]\ntxPort=31105\nrxPort=31102\n"
+	if err := os.WriteFile(filepath.Join(dir, "DVSwitch.ini"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
 	enabled := monitoring.Options{DVSwitch: true}
@@ -162,7 +163,8 @@ func TestReflectorStatusSkipsBridgesWhenDVSwitchDisabled(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	if len(response.DVSwitchBridges) != 0 || len(response.Warnings) != 0 {
-		t.Fatalf("disabled DVSwitch bridges were read: %+v", response)
+	want := []DVSwitchBridge{{ModeA: "DMR", ModeB: "YSF"}}
+	if !reflect.DeepEqual(response.DVSwitchBridges, want) || response.DMRAvailable {
+		t.Fatalf("remote monitoring disabled, bridges = %+v, DVSwitch available = %v", response.DVSwitchBridges, response.DMRAvailable)
 	}
 }

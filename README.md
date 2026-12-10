@@ -291,10 +291,11 @@ directorio de estado de Ameriboard; prevalecen sobre los valores del YAML o del
 entorno, sin modificar esos archivos.
 
 En **Modalidades a monitorear** se pueden activar o desactivar YSF (incluido
-pYSF), NXDN, EchoLink y DVSwitch. Las modalidades desactivadas no se consultan
-ni se muestran, incluidos los puentes configurados de DVSwitch. Las
-instalaciones y perfiles existentes mantienen todas activadas por defecto. El
-registro compartido de MMDVM se sigue leyendo para
+pYSF), NXDN, EchoLink y DVSwitch. La actividad de las modalidades desactivadas
+no se consulta ni se muestra. Los avisos de puentes configurados se mantienen
+visibles independientemente de las modalidades seleccionadas. Las instalaciones
+y perfiles existentes mantienen todas activadas por defecto. El registro
+compartido de MMDVM se sigue leyendo para
 obtener tráfico YSF cuando YSF está activo, aunque DVSwitch esté desactivado.
 La sección del reflector YSF C++ solo se muestra cuando está activo y su registro
 está disponible, aunque exista tráfico YSF en MMDVM. La tarjeta superior YSF

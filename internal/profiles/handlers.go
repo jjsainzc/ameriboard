@@ -644,17 +644,6 @@ func (h *Handler) profileStatus(c echo.Context) error {
 		if len(data) > 2*1024*1024 || !json.Valid(data) {
 			return echo.NewHTTPError(http.StatusBadGateway, "Respuesta inválida del sitio remoto")
 		}
-		if !selection.DVSwitch {
-			var status map[string]json.RawMessage
-			if err := json.Unmarshal(data, &status); err != nil || status == nil {
-				return echo.NewHTTPError(http.StatusBadGateway, "Respuesta inválida del sitio remoto")
-			}
-			status["dvSwitchBridges"] = json.RawMessage("[]")
-			data, err = json.Marshal(status)
-			if err != nil {
-				return echo.NewHTTPError(http.StatusInternalServerError, "No se pudo procesar la respuesta del sitio remoto").SetInternal(err)
-			}
-		}
 		if p.Header != nil && (p.Header.Title != "" || p.Header.Subtitle != "" ||
 			p.Header.Badge != "" || p.Header.DVSwitchTitle != "" || p.Header.NXDNTitle != "" ||
 			p.Header.EchoLinkTitle != "") {

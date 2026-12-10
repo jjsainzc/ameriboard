@@ -88,8 +88,8 @@ func TestRemoteMonitoringSelectionReachesStatusCollector(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Code != http.StatusOK || status.DMRAvailable || len(status.DVSwitchBridges) != 0 || !status.EchoLinkAvailable {
-		t.Fatalf("disabling remote DVSwitch affected EchoLink or left bridges visible: %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK || status.DMRAvailable || len(status.DVSwitchBridges) != 1 || !status.EchoLinkAvailable {
+		t.Fatalf("disabling remote DVSwitch affected EchoLink or bridge information: %d %s", rec.Code, rec.Body)
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatalf("enabled remote EchoLink was not queried: %v", err)
@@ -142,7 +142,7 @@ func TestRemoteMonitoringSelectionAndLegacyServer(t *testing.T) {
 	}
 }
 
-func TestRemoteDisabledDVSwitchHidesLegacyBridgeData(t *testing.T) {
+func TestRemoteDisabledDVSwitchPreservesBridgeData(t *testing.T) {
 	store := NewStore(t.TempDir())
 	profile, err := store.save(Profile{
 		Name: "Sitio", URL: "https://remote.example", Password: "12345678", Visible: true,
@@ -169,7 +169,7 @@ func TestRemoteDisabledDVSwitchHidesLegacyBridgeData(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Code != http.StatusOK || len(status.DVSwitchBridges) != 0 || !status.EchoLinkAvailable {
+	if rec.Code != http.StatusOK || len(status.DVSwitchBridges) != 1 || !status.EchoLinkAvailable {
 		t.Fatalf("disabled DVSwitch bridges or EchoLink status: %d %s", rec.Code, rec.Body)
 	}
 }
