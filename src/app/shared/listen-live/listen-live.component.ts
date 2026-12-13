@@ -34,6 +34,10 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
         <span><i class="high"></i>Alto &gt; −14 dBFS</span>
       </div>
       @if (message()) { <span class="listen-live-status" role="status">{{ message() }}</span> }
+      @if (!active() && sharedActive()) {
+        <span class="listen-live-status" role="status">Ya hay una conexión de escucha activa o finalizando. Pulsa para escuchar.</span>
+      }
+      @if (statusError()) { <span class="listen-live-status" role="status">{{ statusError() }}</span> }
     </div>
   `,
   styles: [`
@@ -80,6 +84,8 @@ export class ListenLiveComponent {
   readonly levelZone = computed(() => this.level() < -33 ? 'low' : this.level() <= -14 ? 'good' : 'high');
   readonly levelLabel = computed(() => ({ low: 'bajo', good: 'bueno', high: 'alto' })[this.levelZone()]);
   readonly message = signal('');
+  readonly sharedActive = signal(false);
+  readonly statusError = signal('');
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private abort?: AbortController;
@@ -89,9 +95,38 @@ export class ListenLiveComponent {
   private generation = 0;
 
   constructor() {
-    effect(() => {
-      this.profileId();
+    effect((onCleanup) => {
+      const profile = this.profileId();
       this.stop();
+      this.sharedActive.set(false);
+      this.statusError.set('');
+      const abort = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
+      const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/listen-live/status` : '/api/listen-live/status';
+      const checkStatus = async () => {
+        try {
+          const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
+          if (!response.ok) throw new Error(`código ${response.status}`);
+          const status: unknown = await response.json();
+          if (typeof status !== 'object' || status === null || !('active' in status) || typeof status.active !== 'boolean') {
+            throw new Error('respuesta inválida');
+          }
+          if (abort.signal.aborted) return;
+          this.sharedActive.set(status.active);
+          this.statusError.set('');
+        } catch (error) {
+          if (abort.signal.aborted) return;
+          this.sharedActive.set(false);
+          this.statusError.set(`No se pudo consultar el estado de escucha (${error instanceof Error ? error.message : 'error desconocido'}).`);
+        }
+        if (!abort.signal.aborted) timer = setTimeout(checkStatus, 5000);
+      };
+      void checkStatus();
+      onCleanup(() => {
+        abort.abort();
+        if (timer) clearTimeout(timer);
+      });
     });
     this.destroyRef.onDestroy(() => this.stop());
   }

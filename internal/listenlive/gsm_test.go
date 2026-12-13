@@ -23,7 +23,7 @@ func TestGSMDecoderRejectsInvalidFrame(t *testing.T) {
 }
 
 func TestGSMDecoderReferenceSequence(t *testing.T) {
-	// Four successive frames and their PCM hash generated with libgsm/FFmpeg.
+	// Four successive frames and the PCM hash from a reference decoder.
 	const encoded = "0jbsLaJQT3yAm0SdUAb45a05I6gCNg39ku3wQgO/ZLti0jbsbeLwAKjSdrSmtsAwZs0ZtGzgFXVF3RqRQDljSlqS0jbsLaJvADsZUsiTkwBa03a25bdgNOXNuWu3IDcliUti0jfsKaLcoClrSlzSlsBbGnLElNrAWNOWRKWSgEaUtiUl"
 	frames, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {

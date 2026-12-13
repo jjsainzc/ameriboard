@@ -1,6 +1,7 @@
 package profiles
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +11,61 @@ import (
 
 	"github.com/labstack/echo/v4"
 )
+
+type listenLiveStatus struct {
+	Active bool `json:"active"`
+}
+
+func (h *Handler) localListenLiveStatus(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).EchoLink
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.listenLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live no está disponible")
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, listenLiveStatus{Active: h.listenLive.Station() != ""})
+}
+
+func (h *Handler) profileListenLiveStatus(c echo.Context) error {
+	profiles, err := h.store.list()
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
+	}
+	for _, profile := range profiles {
+		if profile.ID != c.Param("id") || (!profile.Visible && !h.authenticated(c)) {
+			continue
+		}
+		if !monitoring.Resolve(profile.Monitoring).EchoLink {
+			return echo.ErrNotFound
+		}
+		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+"/api/listen-live/status", nil)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
+		}
+		response, err := h.client.Do(req)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "No se puede consultar el estado de escucha remoto").SetInternal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			return echo.NewHTTPError(http.StatusBadGateway, fmt.Sprintf("El estado de escucha remoto respondió con código %d", response.StatusCode))
+		}
+		var status struct {
+			Active *bool `json:"active"`
+		}
+		data, err := io.ReadAll(io.LimitReader(response.Body, 4097))
+		if err != nil || len(data) > 4096 || json.Unmarshal(data, &status) != nil || status.Active == nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "Respuesta de estado de escucha remoto inválida")
+		}
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return c.JSON(http.StatusOK, listenLiveStatus{Active: *status.Active})
+	}
+	return echo.ErrNotFound
+}
 
 func liveHeaders(c echo.Context) {
 	c.Response().Header().Set("Content-Type", "application/octet-stream")

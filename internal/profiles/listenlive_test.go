@@ -1,16 +1,102 @@
 package profiles
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
 
 	"github.com/labstack/echo/v4"
 )
+
+func TestListenLiveStatus(t *testing.T) {
+	store := NewStore(t.TempDir())
+	hidden, err := store.save(Profile{Name: "Privado", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: false}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := store.save(Profile{Name: "Público", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled, err := store.save(Profile{Name: "Sin EchoLink", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true, Monitoring: &monitoring.Options{}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(store)
+	service, err := listenlive.New(34140, "true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetListenLive(service)
+	remoteBody := `{"active":true}`
+	requests := 0
+	h.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.URL.String() != "https://remote.example/ameriboard/api/listen-live/status" {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(remoteBody)), Header: make(http.Header)}, nil
+	})
+	e := echo.New()
+	h.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(200) })
+	request := func(path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+	local := request("/api/listen-live/status", nil)
+	if local.Code != 200 || strings.TrimSpace(local.Body.String()) != `{"active":false}` || local.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("local status: %d %q", local.Code, local.Body.String())
+	}
+	for _, id := range []string{hidden.ID, disabled.ID} {
+		if rec := request("/api/profiles/"+id+"/listen-live/status", nil); rec.Code != 404 {
+			t.Fatalf("restricted status returned %d", rec.Code)
+		}
+	}
+	if requests != 0 {
+		t.Fatal("restricted profiles contacted remote")
+	}
+	rec := request("/api/profiles/"+visible.ID+"/listen-live/status", nil)
+	var status listenLiveStatus
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &status) != nil || !status.Active || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("remote status: %d %q", rec.Code, rec.Body.String())
+	}
+	remoteBody = `{"active":false}`
+	rec = request("/api/profiles/"+visible.ID+"/listen-live/status", nil)
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"active":false}` {
+		t.Fatalf("inactive remote status: %d %q", rec.Code, rec.Body.String())
+	}
+	for _, body := range []string{`{}`, `{"active":null}`, `{"active":"true"}`, `{"active":true} garbage`, `not json`, strings.Repeat(" ", 4097)} {
+		remoteBody = body
+		if rec := request("/api/profiles/"+visible.ID+"/listen-live/status", nil); rec.Code != 502 {
+			t.Fatalf("invalid response %q returned %d", body, rec.Code)
+		}
+	}
+	if err := store.setupAdmin("12345678"); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := store.credential("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.sessions["test-session"] = session{hash: string(hash), expires: time.Now().Add(time.Minute)}
+	remoteBody = `{"active":true}`
+	rec = request("/api/profiles/"+hidden.ID+"/listen-live/status", &http.Cookie{Name: "ameriboard_admin", Value: "test-session"})
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"active":true}` {
+		t.Fatalf("authenticated hidden status: %d %q", rec.Code, rec.Body.String())
+	}
+}
 
 func TestProfileListenLiveVisibilityAndMonitoring(t *testing.T) {
 	store := NewStore(t.TempDir())

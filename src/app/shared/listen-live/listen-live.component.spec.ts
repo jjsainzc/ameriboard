@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { ListenLiveComponent } from './listen-live.component';
 
 describe('ListenLiveComponent', () => {
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ active: false }))));
   afterEach(() => vi.unstubAllGlobals());
 
   it('stops the active stream when the selected site changes', async () => {
@@ -12,7 +13,8 @@ describe('ListenLiveComponent', () => {
       close = close;
     });
     let requestSignal: AbortSignal | undefined;
-    vi.stubGlobal('fetch', vi.fn((_url: string, options: { signal: AbortSignal }) => {
+    vi.stubGlobal('fetch', vi.fn((url: string, options: { signal: AbortSignal }) => {
+      if (url.endsWith('/status')) return Promise.resolve(Response.json({ active: false }));
       requestSignal = options.signal;
       return new Promise<Response>(() => {});
     }));
@@ -48,7 +50,7 @@ describe('ListenLiveComponent', () => {
       }
       createBufferSource() { return { buffer: null, connect: vi.fn(), start }; }
     });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/status') ? Response.json({ active: false }) : new Response(new ReadableStream({
       start(controller) { controller.enqueue(new Uint8Array([0, 64, 0, 192])); },
     }))));
     const fixture = TestBed.createComponent(ListenLiveComponent);
@@ -66,13 +68,79 @@ describe('ListenLiveComponent', () => {
       resume() { return Promise.resolve(); }
       close() { return Promise.resolve(); }
     });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/status') ? Response.json({ active: false }) : new Response(null, { status: 503 })));
     const fixture = TestBed.createComponent(ListenLiveComponent);
     fixture.detectChanges();
     await fixture.componentInstance.start();
     expect(fixture.componentInstance.active()).toBe(false);
     expect(fixture.componentInstance.message()).toContain('cortafuegos');
-    expect(fixture.componentInstance.message()).not.toContain('ffmpeg');
+    fixture.destroy();
+  });
+
+  it('reports an existing shared connection and checks the selected remote profile', async () => {
+    const fetchStatus = vi.fn(async (url: string) => Response.json({ active: !url.includes('/profiles/') }));
+    vi.stubGlobal('fetch', fetchStatus);
+    const fixture = TestBed.createComponent(ListenLiveComponent);
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Ya hay una conexión de escucha activa');
+    expect(fixture.componentInstance.active()).toBe(false);
+    expect(fixture.nativeElement.querySelector('button').getAttribute('aria-label')).toBe('Escuchar en vivo');
+
+    fixture.componentRef.setInput('profileId', 'remote id');
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(fetchStatus.mock.calls.at(-1)?.[0]).toContain('/api/profiles/remote%20id/listen-live/status');
+    expect(fixture.nativeElement.textContent).not.toContain('Ya hay una conexión de escucha activa');
+    fixture.destroy();
+  });
+
+  it('reports status errors instead of claiming there is no connection', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 502 })));
+    const fixture = TestBed.createComponent(ListenLiveComponent);
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No se pudo consultar el estado de escucha (código 502)');
+    fixture.destroy();
+  });
+
+  it('updates the shared state and stops polling after destruction', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchStatus = vi.fn()
+        .mockResolvedValueOnce(Response.json({ active: true }))
+        .mockResolvedValue(Response.json({ active: false }));
+      vi.stubGlobal('fetch', fetchStatus);
+      const fixture = TestBed.createComponent(ListenLiveComponent);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fixture.componentInstance.sharedActive()).toBe(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fixture.componentInstance.sharedActive()).toBe(false);
+      fixture.destroy();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(fetchStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores a late response from the previously selected site', async () => {
+    let resolveLocal!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/profiles/')
+      ? Promise.resolve(Response.json({ active: false }))
+      : new Promise<Response>(resolve => { resolveLocal = resolve; })));
+    const fixture = TestBed.createComponent(ListenLiveComponent);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('profileId', 'remote');
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    resolveLocal(Response.json({ active: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(fixture.componentInstance.sharedActive()).toBe(false);
     fixture.destroy();
   });
 

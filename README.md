@@ -206,7 +206,7 @@ está limitado a tres segundos y a 30 resultados.
 ### Escucha en vivo de EchoLink
 
 Listen Live está habilitado por defecto cuando TLB está disponible.
-El decodificador GSM está integrado y no requiere `ffmpeg`. Para proteger RTP,
+El decodificador GSM está integrado en Ameriboard. Para proteger RTP,
 Ameriboard usa `iptables` si está disponible y, si no, configura nftables
 directamente mediante el kernel, sin instalar herramientas adicionales. Si no
 puede establecer la protección, la escucha no se inicia y se registra el error.
@@ -237,6 +237,11 @@ La escucha es pública en el sitio local y en los perfiles visibles; para un
 perfil remoto, Listen Live también debe estar disponible en ese servidor. Los perfiles
 ocultos siguen requiriendo la sesión de administrador local. Al cambiar de
 sitio se detiene la reproducción anterior. Se recomienda usar HTTPS.
+Al volver a entrar, un aviso indica si Ameriboard mantiene una conexión de
+escucha compartida; puedes unirte con el botón sin detener a otros oyentes.
+El estado se actualiza periódicamente y los perfiles remotos necesitan esta
+misma función en su servidor. El aviso no detecta conexiones huérfanas en TLB
+que hayan quedado tras reiniciar Ameriboard o fallar la limpieza.
 
 Ameriboard crea una conexión RTP/GSM temporal y exclusivamente receptora hacia
 TLB por loopback, sin modificar sus fuentes ni reiniciarlo. No requiere tarjeta
