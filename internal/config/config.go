@@ -29,6 +29,8 @@ type Config struct {
 	YSFLogDir            string `yaml:"ysf_log_dir"`
 	DMRLogDir            string `yaml:"dmr_log_dir"`
 	EchoLinkCommand      string `yaml:"echolink_command"`
+	ListenLiveEnabled    bool   `yaml:"listen_live_enabled"`
+	ListenLivePort       int    `yaml:"listen_live_port"`
 }
 
 func Defaults(getenv func(string) string) Config {
@@ -53,6 +55,8 @@ func Defaults(getenv func(string) string) Config {
 		YSFLogDir:            get("YSF_LOG_DIR", "/var/log/YSFReflector"),
 		DMRLogDir:            get("DMR_LOG_DIR", "/var/log/mmdvm"),
 		EchoLinkCommand:      get("ECHOLINK_COMMAND", "tlbcmd"),
+		ListenLiveEnabled:    true,
+		ListenLivePort:       34140,
 	}
 }
 
@@ -84,6 +88,9 @@ func Validate(cfg Config) error {
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {
 		return fmt.Errorf("puerto inválido en listen_addr: %q", port)
+	}
+	if cfg.ListenLiveEnabled && (cfg.ListenLivePort < 1024 || cfg.ListenLivePort > 65534 || cfg.ListenLivePort%2 != 0) {
+		return errors.New("listen_live_port debe ser un puerto par entre 1024 y 65534")
 	}
 	return nil
 }

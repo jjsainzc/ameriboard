@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
 
 	"github.com/labstack/echo/v4"
@@ -41,6 +42,7 @@ type Handler struct {
 	login           *rate.Limiter
 	remoteFailures  *rate.Limiter
 	executeEchoLink func(context.Context, EchoLinkAction) (string, error)
+	listenLive      *listenlive.Service
 }
 
 type EchoLinkAction struct {
@@ -151,6 +153,10 @@ func (h *Handler) SetEchoLinkActionExecutor(executor func(context.Context, EchoL
 	h.executeEchoLink = executor
 }
 
+func (h *Handler) SetListenLive(service *listenlive.Service) {
+	h.listenLive = service
+}
+
 func publicDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -178,6 +184,8 @@ func (h *Handler) Register(group *echo.Group, basePath string, status echo.Handl
 	h.cookiePath = strings.TrimRight(basePath, "/") + "/"
 	group.GET("/api/profiles", h.publicProfiles)
 	group.GET("/api/profiles/:id/status", h.profileStatus)
+	group.GET("/api/listen-live", h.localListenLive)
+	group.GET("/api/profiles/:id/listen-live", h.profileListenLive)
 	group.POST("/api/admin/login", h.loginAdmin)
 	group.GET("/api/admin/setup", h.setupStatus)
 	group.POST("/api/admin/setup", h.setupAdmin)

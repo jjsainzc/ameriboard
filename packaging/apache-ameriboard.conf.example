@@ -15,5 +15,5 @@ ProxyPass        /ameriboard/ws unix:/run/ameriboard/proxy.sock|ws://localhost/a
 ProxyPassReverse /ameriboard/ws unix:/run/ameriboard/proxy.sock|ws://localhost/ameriboard/ws
 
 # Mantener /ameriboard/ en la ruta enviada a Go.
-ProxyPass        /ameriboard/ unix:/run/ameriboard/proxy.sock|http://localhost/ameriboard/ keepalive=On
+ProxyPass        /ameriboard/ unix:/run/ameriboard/proxy.sock|http://localhost/ameriboard/ keepalive=On flushpackets=on
 ProxyPassReverse /ameriboard/ unix:/run/ameriboard/proxy.sock|http://localhost/ameriboard/

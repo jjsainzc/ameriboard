@@ -1,0 +1,157 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
+
+@Component({
+  selector: 'app-listen-live',
+  template: `
+    <div class="listen-live">
+      <div class="listen-live-controls">
+        <button type="button" [class.active]="active()" [attr.aria-pressed]="active()"
+          [attr.aria-label]="active() ? 'Detener escucha' : 'Escuchar en vivo'"
+          [attr.title]="active() ? 'Detener escucha' : 'Escuchar en vivo'"
+          (click)="active() ? stop() : start()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            @if (active()) {
+              <rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor" stroke="none" />
+            } @else {
+              <path d="M4 13v-1a8 8 0 0 1 16 0v1" />
+              <path d="M4 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2ZM20 13h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2Z" />
+            }
+          </svg>
+        </button>
+        <label>
+          <span class="level-label">Nivel</span>
+          <meter aria-label="Nivel de audio" min="-60" max="0" [value]="level()" [attr.aria-valuetext]="level() + ' dBFS'"></meter>
+          <span>{{ level() }} dBFS</span>
+        </label>
+      </div>
+      @if (message()) { <span class="listen-live-status" role="status">{{ message() }}</span> }
+    </div>
+  `,
+  styles: [`
+    .listen-live { margin: .75rem 1rem; }
+    .listen-live-controls {
+      display: flex; align-items: center; gap: .7rem; box-sizing: border-box; width: fit-content; max-width: 100%;
+      padding: .45rem .7rem .45rem .45rem; border: 1px solid #334155;
+      border-radius: .75rem; background: #0f172a;
+    }
+    button {
+      display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem;
+      padding: 0; border: 1px solid #6d5aa8; border-radius: .55rem;
+      background: #29213f; color: #ddd6fe; cursor: pointer;
+    }
+    button:hover { background: #3b2d5a; }
+    button.active { background: #6d28d9; border-color: #a78bfa; color: #fff; }
+    button:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+    button svg { width: 1.3rem; height: 1.3rem; }
+    label { display: flex; min-width: 0; align-items: center; gap: .5rem; color: #cbd5e1; font-size: .8rem; white-space: nowrap; }
+    label > span:last-child { min-width: 5rem; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    meter { flex: 0 1 6rem; width: 6rem; min-width: 1.75rem; accent-color: #a78bfa; }
+    .listen-live-status { display: block; margin-top: .4rem; color: #cbd5e1; font-size: .8rem; }
+    @media (max-width: 360px) { .level-label { display: none; } }
+  `],
+})
+export class ListenLiveComponent {
+  readonly profileId = input('');
+  readonly active = signal(false);
+  readonly level = signal(-60);
+  readonly message = signal('');
+  private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private abort?: AbortController;
+  private context?: AudioContext;
+  private timer?: ReturnType<typeof setTimeout>;
+  private nextTime = 0;
+  private generation = 0;
+
+  constructor() {
+    effect(() => {
+      this.profileId();
+      this.stop();
+    });
+    this.destroyRef.onDestroy(() => this.stop());
+  }
+
+  async start(): Promise<void> {
+    this.stop();
+    const generation = this.generation;
+    this.active.set(true);
+    this.message.set('Conectando…');
+    const abort = new AbortController();
+    this.abort = abort;
+    try {
+      const context = new AudioContext();
+      this.context = context;
+      await context.resume();
+      const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
+      const profile = this.profileId();
+      const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/listen-live` : '/api/listen-live';
+      const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
+      if (!response.ok || !response.body) {
+        throw new Error(response.status === 503
+          ? 'Listen Live no está disponible. Revisa TLB, ffmpeg, iptables y el registro de Ameriboard.'
+          : `El servicio respondió con código ${response.status}`);
+      }
+      this.message.set('Escuchando');
+      const reader = response.body.getReader();
+      let leftover: number | undefined;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          throw new Error('La transmisión finalizó');
+        }
+        if (generation !== this.generation) return;
+        let bytes = value;
+        if (leftover !== undefined) {
+          bytes = new Uint8Array(value.length + 1);
+          bytes[0] = leftover;
+          bytes.set(value, 1);
+        }
+        const length = bytes.length - bytes.length % 2;
+        leftover = bytes.length === length ? undefined : bytes[length];
+        if (!length) continue;
+        const samples = new Float32Array(length / 2);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, length);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const sample = view.getInt16(i * 2, true) / 32768;
+          samples[i] = sample;
+          sum += sample * sample;
+        }
+        const db = Math.max(-60, Math.min(0, Math.round(20 * Math.log10(Math.sqrt(sum / samples.length) || 0.001))));
+        this.level.set(db);
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.level.set(-60), 500);
+        const buffer = context.createBuffer(1, samples.length, 8000);
+        buffer.copyToChannel(samples, 0);
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        this.nextTime = Math.max(this.nextTime, context.currentTime + 0.05);
+        if (this.nextTime > context.currentTime + 2) this.nextTime = context.currentTime + 0.05;
+        source.start(this.nextTime);
+        this.nextTime += buffer.duration;
+      }
+    } catch (error) {
+      if (generation === this.generation) {
+        this.stop();
+        this.message.set(error instanceof Error ? error.message : 'No se pudo reproducir el audio');
+      }
+    }
+  }
+
+  stop(): void {
+    this.generation++;
+    this.abort?.abort();
+    this.abort = undefined;
+    if (this.context) void this.context.close();
+    this.context = undefined;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.nextTime = 0;
+    this.active.set(false);
+    this.level.set(-60);
+    this.message.set('');
+  }
+}

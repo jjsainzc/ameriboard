@@ -17,6 +17,7 @@ import (
 
 	"ameriboard/internal/config"
 	"ameriboard/internal/controllers"
+	"ameriboard/internal/listenlive"
 	"ameriboard/internal/profiles"
 	"ameriboard/internal/routes"
 	"ameriboard/internal/web"
@@ -119,6 +120,16 @@ func run() error {
 		return fmt.Errorf("restaurar conexiones permanentes de EchoLink: %w", err)
 	}
 	sites := profiles.NewHandler(store)
+	if cfg.ListenLiveEnabled {
+		live, err := listenlive.New(cfg.ListenLivePort, cfg.EchoLinkCommand)
+		if err != nil {
+			log.Printf("Listen Live no disponible: %v", err)
+		} else {
+			sites.SetListenLive(live)
+			reflector.SetListenLiveStation(live.Station)
+			defer live.Close()
+		}
+	}
 	sites.SetEchoLinkActionExecutor(func(ctx context.Context, action profiles.EchoLinkAction) (string, error) {
 		return reflector.ExecuteEchoLinkAction(ctx, controllers.EchoLinkActionRequest{
 			Action: action.Action, Callsign: action.Callsign, IP: action.IP, Message: action.Message,

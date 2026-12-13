@@ -110,6 +110,7 @@ type ReflectorConfig struct {
 	RadioIDURL            string
 	BridgeConfigDir       string
 	Monitoring            *monitoring.Options
+	ListenLiveStation     func() string
 }
 
 type ReflectorService struct {
@@ -146,6 +147,12 @@ func (s *ReflectorService) SetDashboardSettings(title, subtitle, dvSwitchTitle, 
 	s.cfg.NXDNTitle = nxdnTitle
 	s.cfg.EchoLinkTitle = echolinkTitle
 	s.cfg.Monitoring = options
+	s.mu.Unlock()
+}
+
+func (s *ReflectorService) SetListenLiveStation(station func() string) {
+	s.mu.Lock()
+	s.cfg.ListenLiveStation = station
 	s.mu.Unlock()
 }
 
@@ -1631,7 +1638,29 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 	echoLinkLastHeard := make([]EchoLinkLastHeard, 0)
 	if options.EchoLink {
 		var echoLinkErr error
+		var stationBefore string
+		if cfg.ListenLiveStation != nil {
+			stationBefore = cfg.ListenLiveStation()
+		}
 		echoLinkConnected, echoLinkUptime, echoLinkAvailable, echoLinkErr = readEchoLinkStatus(c.Request().Context(), cfg.EchoLinkCommand)
+		if cfg.ListenLiveStation != nil {
+			stationAfter := cfg.ListenLiveStation()
+			if stationBefore != "" || stationAfter != "" {
+				filtered := make([]EchoLinkStation, 0, len(echoLinkConnected))
+				for _, connected := range echoLinkConnected {
+					if (stationBefore == "" || !strings.EqualFold(connected.User, stationBefore)) &&
+						(stationAfter == "" || !strings.EqualFold(connected.User, stationAfter)) {
+						filtered = append(filtered, connected)
+					}
+				}
+				if len(filtered) != len(echoLinkConnected) {
+					for i := range filtered {
+						filtered[i].Number = strconv.Itoa(i + 1)
+					}
+					echoLinkConnected = filtered
+				}
+			}
+		}
 		if s.echoLinkNodes != nil {
 			for i := range echoLinkConnected {
 				echoLinkConnected[i].Node = s.echoLinkNodes.node(echoLinkConnected[i].User)

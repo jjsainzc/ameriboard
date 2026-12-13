@@ -203,6 +203,55 @@ para que permanezcan disponibles tras reiniciar. No modifica el historial.
 Depende de Internet y registra y muestra los fallos de consulta o guardado;
 está limitado a tres segundos y a 30 resultados.
 
+### Escucha en vivo de EchoLink
+
+Listen Live está habilitado por defecto cuando sus dependencias están
+disponibles. En cada servidor que vaya a proporcionar audio se requieren TLB,
+`ffmpeg` e `iptables`. Para desactivarlo o cambiar el puerto, configura
+`/etc/ameriboard/ameriboard.yaml`:
+
+```yaml
+listen_live_enabled: false
+listen_live_port: 34140
+```
+
+Reinicia **solo Ameriboard** para aplicar la configuración. El puerto debe ser
+par, estar libre junto con el siguiente y no estar utilizado por otra instancia.
+Ameriboard necesita permisos para administrar reglas `iptables` en la tabla
+`raw`; si faltan dependencias o permisos, mostrará el error en el registro o al
+iniciar la escucha. El servicio empaquetado se ejecuta con privilegios de root.
+Si TLB o alguna dependencia no están instalados, Ameriboard continúa funcionando
+y registra que Listen Live no está disponible.
+
+El botón **Escuchar en vivo** aparece en la tarjeta de EchoLink; vuelve a
+pulsarlo para detener la escucha. El medidor muestra el nivel digital en dBFS.
+La escucha es pública en el sitio local y en los perfiles visibles; para un
+perfil remoto, Listen Live también debe estar disponible en ese servidor. Los perfiles
+ocultos siguen requiriendo la sesión de administrador local. Al cambiar de
+sitio se detiene la reproducción anterior. Se recomienda usar HTTPS.
+
+Ameriboard crea una conexión RTP/GSM temporal y exclusivamente receptora hacia
+TLB por loopback, sin modificar sus fuentes ni reiniciarlo. No requiere tarjeta
+de sonido, PulseAudio ni módulos de audio del kernel. Mientras está activa,
+una regla temporal bloquea los puertos RTP para tráfico externo; el navegador y
+los perfiles remotos usan el proxy HTTP(S) existente, sin abrir puertos web
+adicionales. Apache y Nginx deben utilizar las configuraciones de proxy
+actualizadas incluidas en el paquete. TLB debe permitir una conexión adicional
+y tener activado el enlace entre conferencias (`LinkConferences`).
+La conexión se comparte entre los oyentes y se cierra cuando termina el último.
+Durante los silencios se envía audio silencioso para facilitar que el proxy
+detecte una desconexión. El registro de Ameriboard indica si se liberaron los
+puertos RTP o si no se pudo confirmar la desconexión.
+La estación temporal se excluye de las tablas y del histórico de Ameriboard
+mientras se administra la conexión, pero sigue siendo visible en TLB y en otros
+clientes que consulten directamente a TLB. No se eliminan registros anteriores.
+
+Si Ameriboard termina de forma abrupta, la regla puede permanecer para evitar
+exponer RTP y la siguiente escucha indicará un error. Consulta el registro de
+Ameriboard para identificar la conexión temporal `AMBL…`, desconéctala de TLB
+y verifica que los dos puertos estén libres antes de retirar la regla
+`ameriboard-listen-live` de la cadena `PREROUTING` de la tabla `raw`.
+
 Tras iniciar sesión como administrador con el botón **Admin**, el menú
 **Administración** permite gestionar sitios o cerrar sesión. En la tabla de
 conectados EchoLink se puede silenciar o reactivar audio (rojo indica silenciado,

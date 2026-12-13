@@ -224,6 +224,64 @@ func TestEchoLinkNodeNumbersInStatusAndHistory(t *testing.T) {
 	}
 }
 
+func TestStatusHidesOnlyActiveListenLiveStation(t *testing.T) {
+	dir := t.TempDir()
+	command := filepath.Join(dir, "tlbcmd")
+	script := "#!/bin/sh\nif [ \"$1\" = 'users -T' ]; then printf '1. W1AW T\\n2. AMBL0123ABCD P1\\n3. AMBL0123ABCE P1\\n'; else printf 'Uptime: 1 day\\n'; fi\n"
+	if err := os.WriteFile(command, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	service := NewReflectorService(ReflectorConfig{
+		YSFLogDir: dir, DMRLogDir: dir, EchoLinkCommand: command,
+		EchoLinkHistoryFile: filepath.Join(dir, "history.json"),
+	})
+	active := "ambl0123abcd"
+	service.SetListenLiveStation(func() string { return active })
+	request := func() DashboardStatusResponse {
+		t.Helper()
+		e := echo.New()
+		rec := httptest.NewRecorder()
+		if err := service.GetStatus(e.NewContext(httptest.NewRequest("GET", "/", nil), rec)); err != nil {
+			t.Fatal(err)
+		}
+		var response DashboardStatusResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+	got := request().EchoLinkConnectedList
+	if len(got) != 2 || got[0].User != "W1AW" || got[1].User != "AMBL0123ABCE" || got[1].Number != "2" {
+		t.Fatalf("unexpected visible stations: %+v", got)
+	}
+	calls := 0
+	service.SetListenLiveStation(func() string {
+		calls++
+		if calls == 1 {
+			return active
+		}
+		return ""
+	})
+	if got = request().EchoLinkConnectedList; len(got) != 2 || got[1].User != "AMBL0123ABCE" {
+		t.Fatalf("station became visible during cleanup: %+v", got)
+	}
+	state, err := service.echoLinkHistory.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := state.Active["AMBL0123ABCD"]; ok {
+		t.Fatal("listen live station was added to active history")
+	}
+	if _, ok := state.LastHeard["AMBL0123ABCD"]; ok {
+		t.Fatal("listen live station was added to last-heard history")
+	}
+	active = ""
+	service.SetListenLiveStation(func() string { return active })
+	if got = request().EchoLinkConnectedList; len(got) != 3 || got[1].User != "AMBL0123ABCD" {
+		t.Fatalf("inactive station should not be hidden: %+v", got)
+	}
+}
+
 func TestEchoLinkHistoryKeepsAndBackfillsNodes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.json")
 	store := newEchoLinkHistoryStore(path)

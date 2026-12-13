@@ -9,6 +9,7 @@ import { Subscription } from 'rxjs';
 import { ReflectorService, SiteProfile } from '../../core/services/reflector.service';
 import { EchoLinkStation, YsfActivity, YsfStation } from '../../core/models/reflector.model';
 import { TablePagination, TablePaginationComponent } from '../../shared/table-pagination/table-pagination.component';
+import { ListenLiveComponent } from '../../shared/listen-live/listen-live.component';
 
 interface EchoLinkPermanentConnection {
   target: string;
@@ -28,7 +29,7 @@ interface EchoLinkNodeSearchEntry {
 
 @Component({
   selector: 'app-reflector-dashboard',
-  imports: [RouterLink, DatePipe, ReactiveFormsModule, TablePaginationComponent],
+  imports: [RouterLink, DatePipe, ReactiveFormsModule, TablePaginationComponent, ListenLiveComponent],
   templateUrl: './reflector-dashboard.component.html',
   styleUrl: './reflector-dashboard.components.scss',
   host: { '(document:click)': 'closeMenusOnOutsideClick($event)' }

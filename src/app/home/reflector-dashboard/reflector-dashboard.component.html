@@ -382,6 +382,7 @@
           }
         </div>
       </div>
+      <app-listen-live [profileId]="selectedProfileId()" />
       @if (echolinkActionError()) { <p class="echolink-action-feedback echolink-action-error" role="alert">{{ echolinkActionError() }}</p> }
       @if (echolinkActionNotice()) { <p class="echolink-action-feedback" role="status">{{ echolinkActionNotice() }}</p> }
       @if (d.echolinkUptime !== '—') {

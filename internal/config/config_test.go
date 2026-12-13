@@ -17,6 +17,23 @@ func TestDefaultsUseGenericDashboardHeader(t *testing.T) {
 	if cfg.YSFReflectorConfig != "/etc/YSFReflector.ini" {
 		t.Fatalf("unexpected YSF configuration path: %q", cfg.YSFReflectorConfig)
 	}
+	if !cfg.ListenLiveEnabled {
+		t.Fatal("Listen Live should be enabled by default when its dependencies are available")
+	}
+}
+
+func TestLoadAllowsDisablingListenLive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ameriboard.yaml")
+	if err := os.WriteFile(path, []byte("listen_live_enabled: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ListenLiveEnabled {
+		t.Fatal("explicitly disabled Listen Live was enabled")
+	}
 }
 
 func TestInitialChoosesFreePortAndMigratesSettings(t *testing.T) {
@@ -48,7 +65,11 @@ func TestInitialChoosesFreePortAndMigratesSettings(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidConfiguration(t *testing.T) {
-	for _, contents := range []string{"listen_addr: \"127.0.0.1:0\"\n", "listen_adrr: \"127.0.0.1:8087\"\n"} {
+	for _, contents := range []string{
+		"listen_addr: \"127.0.0.1:0\"\n",
+		"listen_adrr: \"127.0.0.1:8087\"\n",
+		"listen_live_enabled: true\nlisten_live_port: 34141\n",
+	} {
 		path := filepath.Join(t.TempDir(), "ameriboard.yaml")
 		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
 			t.Fatal(err)

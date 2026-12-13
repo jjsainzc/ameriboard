@@ -1,0 +1,73 @@
+package listenlive
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+)
+
+func TestStationRemainsKnownDuringCleanup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := make(chan []byte)
+	service := &Service{current: &stream{
+		ctx: ctx, name: "AMBL0123ABCD", subs: map[chan []byte]struct{}{ch: {}},
+	}}
+	if got := service.Station(); got != "AMBL0123ABCD" {
+		t.Fatalf("active station = %q", got)
+	}
+	cancel()
+	delete(service.current.subs, ch)
+	if got := service.Station(); got != "AMBL0123ABCD" {
+		t.Fatalf("station lost during cleanup: %q", got)
+	}
+	service.current = nil
+	if got := service.Station(); got != "" {
+		t.Fatalf("station retained after cleanup: %q", got)
+	}
+}
+
+func TestLocalEchoLinkAudioIntegration(t *testing.T) {
+	if os.Getenv("AMERIBOARD_LISTEN_LIVE_INTEGRATION") != "1" {
+		t.Skip("requires an explicitly enabled local TLB and a test transmission")
+	}
+	service, err := New(34140, "tlbcmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	ch, stop, err := service.Subscribe(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	t.Log("LISTEN LIVE LISTO: transmitir audio de prueba")
+	for {
+		select {
+		case data, ok := <-ch:
+			if !ok {
+				t.Fatal("la transmisión terminó antes de recibir audio")
+			}
+			for _, b := range data {
+				if b != 0 {
+					stop()
+					service.Close()
+					if !service.portsReleased() {
+						t.Fatal("TLB no liberó los puertos de prueba")
+					}
+					rule := []string{"-w", "-t", "raw", "-C", "PREROUTING", "!", "-i", "lo", "-p", "udp", "--dport", "34140:34141", "-m", "comment", "--comment", "ameriboard-listen-live", "-j", "DROP"}
+					if err := exec.Command("iptables", rule...).Run(); err == nil {
+						t.Fatal("la regla temporal no se retiró")
+					}
+					return
+				}
+			}
+		case <-ctx.Done():
+			t.Fatal("no se recibió audio PCM antes del plazo")
+		}
+	}
+}
