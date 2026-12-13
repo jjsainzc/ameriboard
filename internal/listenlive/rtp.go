@@ -29,7 +29,7 @@ func gsmPayload(packet []byte) ([]byte, error) {
 		}
 		end -= padding
 	}
-	if offset > end || (end-offset)%33 != 0 || offset == end {
+	if offset > end || (end-offset)%gsmFrameSize != 0 || offset == end {
 		return nil, fmt.Errorf("carga GSM inválida: %d bytes", end-offset)
 	}
 	return packet[offset:end], nil

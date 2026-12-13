@@ -1,0 +1,6 @@
+github.com/google/nftables
+Copyright 2018 Google LLC. Licensed under Apache License 2.0; see nftables.txt.
+
+github.com/mdlayher/netlink: see netlink.txt.
+github.com/mdlayher/socket: see socket.txt.
+golang.org/x/net, golang.org/x/sys, golang.org/x/sync: see go.txt.

@@ -26,6 +26,8 @@ archives:
   - formats: [tar.gz]
     files:
       - README.md
+      - packaging/gsm-copyright
+      - packaging/third-party-licenses/*
 
 nfpms:
   - id: ameriboard-deb
@@ -36,10 +38,11 @@ nfpms:
     license: Proprietary
     section: web
     priority: optional
-    dependencies:
-      - ffmpeg
-      - iptables
     contents:
+      - src: packaging/gsm-copyright
+        dst: /usr/share/doc/ameriboard/gsm-copyright
+      - src: packaging/third-party-licenses/*
+        dst: /usr/share/doc/ameriboard/third-party-licenses/
       - src: packaging/ameriboard.service
         dst: /etc/systemd/system/ameriboard.service
       - src: packaging/ameriboard.env

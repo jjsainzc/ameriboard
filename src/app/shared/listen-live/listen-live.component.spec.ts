@@ -60,4 +60,37 @@ describe('ListenLiveComponent', () => {
     expect(start).toHaveBeenCalledOnce();
     fixture.destroy();
   });
+
+  it('explains when Listen Live is unavailable', async () => {
+    vi.stubGlobal('AudioContext', class {
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    const fixture = TestBed.createComponent(ListenLiveComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.start();
+    expect(fixture.componentInstance.active()).toBe(false);
+    expect(fixture.componentInstance.message()).toContain('cortafuegos');
+    expect(fixture.componentInstance.message()).not.toContain('ffmpeg');
+    fixture.destroy();
+  });
+
+  it('uses the specified level colors at the threshold boundaries', () => {
+    const fixture = TestBed.createComponent(ListenLiveComponent);
+    fixture.detectChanges();
+    for (const [level, zone, label] of [
+      [-34, 'low', 'bajo'],
+      [-33, 'good', 'bueno'],
+      [-14, 'good', 'bueno'],
+      [-13, 'high', 'alto'],
+    ] as const) {
+      fixture.componentInstance.level.set(level);
+      fixture.detectChanges();
+      const meter = fixture.nativeElement.querySelector('meter') as HTMLMeterElement;
+      expect(meter.getAttribute('data-level')).toBe(zone);
+      expect(meter.getAttribute('aria-valuetext')).toBe(`${level} dBFS, ${label}`);
+    }
+    fixture.destroy();
+  });
 });

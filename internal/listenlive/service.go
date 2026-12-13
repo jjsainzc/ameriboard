@@ -6,10 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -33,11 +31,9 @@ type stream struct {
 	subs   map[chan []byte]struct{}
 	audio  net.PacketConn
 	rtcp   net.PacketConn
-	ffmpeg *exec.Cmd
-	input  io.WriteCloser
-	output io.ReadCloser
 	name   string
 	rule   []string
+	nft    *nftGuard
 }
 
 func New(port int, command string) (*Service, error) {
@@ -45,10 +41,8 @@ func New(port int, command string) (*Service, error) {
 	if port < 1024 || port > 65534 || port%2 != 0 || len(parts) == 0 {
 		return nil, errors.New("configuración de Listen Live inválida")
 	}
-	for _, name := range []string{parts[0], "ffmpeg", "iptables"} {
-		if _, err := exec.LookPath(name); err != nil {
-			return nil, fmt.Errorf("falta %s: %w", name, err)
-		}
+	if _, err := exec.LookPath(parts[0]); err != nil {
+		return nil, fmt.Errorf("falta %s: %w", parts[0], err)
 	}
 	return &Service{port: port, command: parts}, nil
 }
@@ -144,24 +138,30 @@ func (s *Service) start() (*stream, error) {
 			if current.rtcp != nil {
 				current.rtcp.Close()
 			}
-			if current.ffmpeg != nil && current.ffmpeg.Process != nil {
-				current.ffmpeg.Wait()
-			}
 			if cleanupRule && (s.portsReleased() || (connectAttempted && s.retryDisconnect(current))) {
-				s.removeRule(current.rule)
+				s.removeProtection(current)
 			} else if cleanupRule {
 				log.Printf("Listen Live: los puertos RTP siguen abiertos; se mantiene la regla de protección")
 			}
 		}
 	}()
-	check := exec.Command("iptables", append([]string{"-w", "-t", "raw", "-C"}, current.rule...)...)
-	if err := check.Run(); err == nil {
-		return nil, errors.New("ya existe una regla de Listen Live; compruebe si hay otra instancia activa")
-	} else if exit := new(exec.ExitError); !errors.As(err, &exit) || exit.ExitCode() != 1 {
-		return nil, fmt.Errorf("no se pudo comprobar el cortafuegos: %w", err)
-	}
-	if err := command(ctx, "iptables", append([]string{"-w", "-t", "raw", "-I"}, current.rule...)...); err != nil {
-		return nil, fmt.Errorf("no se pudo proteger RTP: %w", err)
+	if _, err := exec.LookPath("iptables"); errors.Is(err, exec.ErrNotFound) {
+		current.nft, err = installNFTGuard(s.port)
+		if err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, fmt.Errorf("buscar iptables: %w", err)
+	} else {
+		check := exec.Command("iptables", append([]string{"-w", "-t", "raw", "-C"}, current.rule...)...)
+		if err := check.Run(); err == nil {
+			return nil, errors.New("ya existe una regla de Listen Live; compruebe si hay otra instancia activa")
+		} else if exit := new(exec.ExitError); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return nil, fmt.Errorf("no se pudo comprobar el cortafuegos: %w", err)
+		}
+		if err := command(ctx, "iptables", append([]string{"-w", "-t", "raw", "-I"}, current.rule...)...); err != nil {
+			return nil, fmt.Errorf("no se pudo proteger RTP: %w", err)
+		}
 	}
 	cleanupRule = true
 	var err error
@@ -179,20 +179,7 @@ func (s *Service) start() (*stream, error) {
 	}
 	current.name = "AMBL" + strings.ToUpper(hex.EncodeToString(id[:]))
 	log.Printf("Listen Live: conexión temporal %s en puertos RTP %d-%d", current.name, s.port, s.port+1)
-	current.ffmpeg = exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "gsm", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1")
-	current.ffmpeg.Stderr = os.Stderr
-	current.input, err = current.ffmpeg.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	current.output, err = current.ffmpeg.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err = current.ffmpeg.Start(); err != nil {
-		return nil, fmt.Errorf("iniciar decodificador GSM: %w", err)
-	}
-	args := append(append([]string{}, s.command[1:]...), fmt.Sprintf("connect -r -p %d 127.0.0.2 %s", s.port, current.name))
+	args := append(append([]string{}, s.command[1:]...), connectCommand(s.port, current.name))
 	connectCtx, stop := context.WithTimeout(ctx, 5*time.Second)
 	connectAttempted = true
 	out, err := exec.CommandContext(connectCtx, s.command[0], args...).CombinedOutput()
@@ -228,6 +215,10 @@ func command(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
+func connectCommand(port int, station string) string {
+	return fmt.Sprintf("connect -r -p %d 127.0.0.2 %s Puente de escucha Ameriboard", port, station)
+}
+
 func listenLoopback(ctx context.Context, port int) (net.PacketConn, error) {
 	listen := net.ListenConfig{Control: func(_, _ string, raw syscall.RawConn) error {
 		var socketErr error
@@ -250,12 +241,8 @@ func (s *Service) run(current *stream) {
 		current.audio.Close()
 		s.disconnect(current)
 		current.rtcp.Close()
-		current.input.Close()
-		if err := current.ffmpeg.Wait(); err != nil && current.ctx.Err() == nil {
-			log.Printf("Listen Live: error del decodificador: %v", err)
-		}
 		if s.portsReleased() || s.retryDisconnect(current) {
-			s.removeRule(current.rule)
+			s.removeProtection(current)
 			log.Printf("Listen Live: conexión temporal %s finalizada; puertos RTP liberados", current.name)
 		} else {
 			log.Printf("Listen Live: no se pudo confirmar la desconexión de %s; los puertos RTP siguen abiertos y se mantiene la regla de protección", current.name)
@@ -293,9 +280,14 @@ func (s *Service) run(current *stream) {
 		for {
 			select {
 			case <-ticker.C:
-				checkCtx, cancel := context.WithTimeout(current.ctx, 3*time.Second)
-				err := command(checkCtx, "iptables", append([]string{"-w", "-t", "raw", "-C"}, current.rule...)...)
-				cancel()
+				var err error
+				if current.nft != nil {
+					err = current.nft.check()
+				} else {
+					checkCtx, cancel := context.WithTimeout(current.ctx, 3*time.Second)
+					err = command(checkCtx, "iptables", append([]string{"-w", "-t", "raw", "-C"}, current.rule...)...)
+					cancel()
+				}
 				if err != nil {
 					if current.ctx.Err() == nil {
 						log.Printf("Listen Live: se perdió la protección del cortafuegos: %v", err)
@@ -309,57 +301,54 @@ func (s *Service) run(current *stream) {
 		}
 	}()
 	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, addr, err := current.audio.ReadFrom(buf)
-			if err != nil {
-				return
-			}
-			peer, ok := addr.(*net.UDPAddr)
-			if !ok || !peer.IP.Equal(net.IPv4(127, 0, 0, 1)) || peer.Port != s.port {
-				continue
-			}
-			payload, err := gsmPayload(buf[:n])
-			if err != nil {
-				log.Printf("Listen Live: %v", err)
-				continue
-			}
-			if _, err = current.input.Write(payload); err != nil {
-				log.Printf("Listen Live: error al decodificar GSM: %v", err)
-				current.cancel()
-				return
-			}
-		}
-	}()
-	go func() {
 		<-current.ctx.Done()
-		current.output.Close()
+		current.audio.Close()
 	}()
-	buf := make([]byte, 3200)
+	var decoder gsmDecoder
+	buf := make([]byte, 4096)
 	for {
-		n, err := current.output.Read(buf)
-		if n > 0 {
-			data := append([]byte(nil), buf[:n]...)
-			s.mu.Lock()
-			for ch := range current.subs {
-				select {
-				case ch <- data:
-				default:
-					delete(current.subs, ch)
-					close(ch)
-				}
-			}
-			if len(current.subs) == 0 {
-				current.cancel()
-			}
-			s.mu.Unlock()
-		}
+		n, addr, err := current.audio.ReadFrom(buf)
 		if err != nil {
-			if !errors.Is(err, io.EOF) && current.ctx.Err() == nil {
+			if current.ctx.Err() == nil {
 				log.Printf("Listen Live: error leyendo audio: %v", err)
 			}
 			return
 		}
+		peer, ok := addr.(*net.UDPAddr)
+		if !ok || !peer.IP.Equal(net.IPv4(127, 0, 0, 1)) || peer.Port != s.port {
+			continue
+		}
+		payload, err := gsmPayload(buf[:n])
+		if err != nil {
+			log.Printf("Listen Live: %v", err)
+			continue
+		}
+		data := make([]byte, len(payload)/gsmFrameSize*320)
+		written := 0
+		for offset := 0; offset < len(payload); offset += gsmFrameSize {
+			if err := decoder.decode(payload[offset:offset+gsmFrameSize], data[written:]); err != nil {
+				log.Printf("Listen Live: error al decodificar GSM: %v", err)
+				continue
+			}
+			written += 320
+		}
+		if written == 0 {
+			continue
+		}
+		data = data[:written]
+		s.mu.Lock()
+		for ch := range current.subs {
+			select {
+			case ch <- data:
+			default:
+				delete(current.subs, ch)
+				close(ch)
+			}
+		}
+		if len(current.subs) == 0 {
+			current.cancel()
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -411,10 +400,16 @@ func (s *Service) portsReleased() bool {
 	return false
 }
 
-func (s *Service) removeRule(rule []string) {
+func (s *Service) removeProtection(current *stream) {
+	if current.nft != nil {
+		if err := current.nft.remove(); err != nil {
+			log.Printf("Listen Live: %v", err)
+		}
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := command(ctx, "iptables", append([]string{"-w", "-t", "raw", "-D"}, rule...)...); err != nil {
+	if err := command(ctx, "iptables", append([]string{"-w", "-t", "raw", "-D"}, current.rule...)...); err != nil {
 		log.Printf("Listen Live: no se pudo retirar la regla temporal: %v", err)
 	}
 }

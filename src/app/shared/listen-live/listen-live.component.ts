@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 
 @Component({
   selector: 'app-listen-live',
@@ -22,9 +22,16 @@ import { Component, DestroyRef, effect, inject, input, signal } from '@angular/c
         </button>
         <label>
           <span class="level-label">Nivel</span>
-          <meter aria-label="Nivel de audio" min="-60" max="0" [value]="level()" [attr.aria-valuetext]="level() + ' dBFS'"></meter>
+          <meter aria-label="Nivel de audio" min="-60" max="0" low="-33" high="-14" optimum="-23"
+            [value]="level()" [attr.data-level]="levelZone()"
+            [attr.aria-valuetext]="level() + ' dBFS, ' + levelLabel()"></meter>
           <span>{{ level() }} dBFS</span>
         </label>
+      </div>
+      <div class="level-legend" aria-label="Niveles de audio">
+        <span><i class="low"></i>Bajo &lt; −33</span>
+        <span><i class="good"></i>Bueno −33 a −14</span>
+        <span><i class="high"></i>Alto &gt; −14 dBFS</span>
       </div>
       @if (message()) { <span class="listen-live-status" role="status">{{ message() }}</span> }
     </div>
@@ -47,7 +54,21 @@ import { Component, DestroyRef, effect, inject, input, signal } from '@angular/c
     button svg { width: 1.3rem; height: 1.3rem; }
     label { display: flex; min-width: 0; align-items: center; gap: .5rem; color: #cbd5e1; font-size: .8rem; white-space: nowrap; }
     label > span:last-child { min-width: 5rem; color: #e2e8f0; font-variant-numeric: tabular-nums; }
-    meter { flex: 0 1 6rem; width: 6rem; min-width: 1.75rem; accent-color: #a78bfa; }
+    meter { flex: 0 1 6rem; width: 6rem; min-width: 1.75rem; accent-color: var(--level-color); }
+    meter[data-level="low"] { --level-color: #eab308; }
+    meter[data-level="good"] { --level-color: #22c55e; }
+    meter[data-level="high"] { --level-color: #ef4444; }
+    meter::-webkit-meter-bar { background: #334155; border: 0; border-radius: .25rem; }
+    meter::-webkit-meter-optimum-value { background: var(--level-color); }
+    meter::-webkit-meter-suboptimum-value { background: var(--level-color); }
+    meter::-webkit-meter-even-less-good-value { background: var(--level-color); }
+    meter::-moz-meter-bar { background: var(--level-color); }
+    .level-legend { display: flex; flex-wrap: wrap; gap: .3rem .6rem; margin-top: .35rem; color: #cbd5e1; font-size: .7rem; }
+    .level-legend span { white-space: nowrap; }
+    .level-legend i { display: inline-block; width: .55rem; height: .55rem; margin-right: .25rem; border-radius: .1rem; }
+    .level-legend .low { background: #eab308; }
+    .level-legend .good { background: #22c55e; }
+    .level-legend .high { background: #ef4444; }
     .listen-live-status { display: block; margin-top: .4rem; color: #cbd5e1; font-size: .8rem; }
     @media (max-width: 360px) { .level-label { display: none; } }
   `],
@@ -56,6 +77,8 @@ export class ListenLiveComponent {
   readonly profileId = input('');
   readonly active = signal(false);
   readonly level = signal(-60);
+  readonly levelZone = computed(() => this.level() < -33 ? 'low' : this.level() <= -14 ? 'good' : 'high');
+  readonly levelLabel = computed(() => ({ low: 'bajo', good: 'bueno', high: 'alto' })[this.levelZone()]);
   readonly message = signal('');
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
@@ -90,7 +113,7 @@ export class ListenLiveComponent {
       const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
       if (!response.ok || !response.body) {
         throw new Error(response.status === 503
-          ? 'Listen Live no está disponible. Revisa TLB, ffmpeg, iptables y el registro de Ameriboard.'
+          ? 'Listen Live no está disponible. Revisa TLB, el cortafuegos y el registro de Ameriboard.'
           : `El servicio respondió con código ${response.status}`);
       }
       this.message.set('Escuchando');

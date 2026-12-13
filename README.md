@@ -205,11 +205,15 @@ está limitado a tres segundos y a 30 resultados.
 
 ### Escucha en vivo de EchoLink
 
-Listen Live está habilitado por defecto cuando sus dependencias están
-disponibles. En cada servidor que vaya a proporcionar audio se requieren TLB,
-`ffmpeg` e `iptables`. El paquete Debian declara `ffmpeg` e `iptables` como
-dependencias, por lo que APT los instala también en servidores sin TLB. Para
-desactivarlo o cambiar el puerto, configura
+Listen Live está habilitado por defecto cuando TLB está disponible.
+El decodificador GSM está integrado y no requiere `ffmpeg`. Para proteger RTP,
+Ameriboard usa `iptables` si está disponible y, si no, configura nftables
+directamente mediante el kernel, sin instalar herramientas adicionales. Si no
+puede establecer la protección, la escucha no se inicia y se registra el error.
+El paquete Debian no requiere ni instala `iptables` automáticamente y no cambia
+los repositorios del sistema.
+
+Para desactivarlo o cambiar el puerto, configura
 `/etc/ameriboard/ameriboard.yaml`:
 
 ```yaml
@@ -219,14 +223,16 @@ listen_live_port: 34140
 
 Reinicia **solo Ameriboard** para aplicar la configuración. El puerto debe ser
 par, estar libre junto con el siguiente y no estar utilizado por otra instancia.
-Ameriboard necesita permisos para administrar reglas `iptables` en la tabla
-`raw`; si faltan dependencias o permisos, mostrará el error en el registro o al
+Ameriboard necesita permisos para administrar reglas de cortafuegos; si faltan
+soporte del kernel o permisos, mostrará el error en el registro o al
 iniciar la escucha. El servicio empaquetado se ejecuta con privilegios de root.
 Si TLB o alguna dependencia no están instalados, Ameriboard continúa funcionando
 y registra que Listen Live no está disponible.
 
 El botón **Escuchar en vivo** aparece en la tarjeta de EchoLink; vuelve a
-pulsarlo para detener la escucha. El medidor muestra el nivel digital en dBFS.
+pulsarlo para detener la escucha. El medidor muestra el nivel digital en dBFS:
+amarillo por debajo de −33, verde entre −33 y −14 (inclusive), y rojo por
+encima de −14.
 La escucha es pública en el sitio local y en los perfiles visibles; para un
 perfil remoto, Listen Live también debe estar disponible en ese servidor. Los perfiles
 ocultos siguen requiriendo la sesión de administrador local. Al cambiar de
@@ -246,13 +252,16 @@ detecte una desconexión. El registro de Ameriboard indica si se liberaron los
 puertos RTP o si no se pudo confirmar la desconexión.
 La estación temporal se excluye de las tablas y del histórico de Ameriboard
 mientras se administra la conexión, pero sigue siendo visible en TLB y en otros
-clientes que consulten directamente a TLB. No se eliminan registros anteriores.
+clientes que consulten directamente a TLB. Su descripción es «Puente de escucha
+Ameriboard», aunque la información mostrada depende del cliente. No se eliminan
+registros anteriores.
 
 Si Ameriboard termina de forma abrupta, la regla puede permanecer para evitar
 exponer RTP y la siguiente escucha indicará un error. Consulta el registro de
 Ameriboard para identificar la conexión temporal `AMBL…`, desconéctala de TLB
 y verifica que los dos puertos estén libres antes de retirar la regla
-`ameriboard-listen-live` de la cadena `PREROUTING` de la tabla `raw`.
+`ameriboard-listen-live` de la tabla `raw` de iptables o la tabla nftables
+`ameriboard_live_<puerto>`.
 
 Tras iniciar sesión como administrador con el botón **Admin**, el menú
 **Administración** permite gestionar sitios o cerrar sesión. En la tabla de

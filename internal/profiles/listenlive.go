@@ -25,7 +25,7 @@ func (h *Handler) localListenLive(c echo.Context) error {
 		return echo.ErrNotFound
 	}
 	if h.listenLive == nil {
-		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live no está disponible; comprueba TLB, ffmpeg e iptables")
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live no está disponible; comprueba TLB y el registro de Ameriboard")
 	}
 	audio, stop, err := h.listenLive.Subscribe(c.Request().Context())
 	if err != nil {

@@ -26,6 +26,8 @@ CGO_ENABLED=0 go build -trimpath -o "$binary" ./cmd/ameriboard
 
 "${SUDO[@]}" install -d -m 0755 /etc/ameriboard
 "${SUDO[@]}" install -d -m 0755 /usr/share/ameriboard
+"${SUDO[@]}" install -d -m 0755 /usr/share/doc/ameriboard
+"${SUDO[@]}" install -d -m 0755 /usr/share/doc/ameriboard/third-party-licenses
 "${SUDO[@]}" install -d -m 0755 /usr/lib/ameriboard
 if ! "${SUDO[@]}" test -e /etc/ameriboard/ameriboard.env; then
 	"${SUDO[@]}" install -m 0600 packaging/ameriboard.env /etc/ameriboard/ameriboard.env
@@ -46,6 +48,8 @@ fi
 "${SUDO[@]}" install -m 0755 "$binary" /usr/bin/ameriboard
 "${SUDO[@]}" install -m 0644 packaging/ameriboard.service /etc/systemd/system/ameriboard.service
 "${SUDO[@]}" install -m 0644 packaging/apache-ameriboard.conf.example packaging/nginx-ameriboard.conf.example /usr/share/ameriboard/
+"${SUDO[@]}" install -m 0644 packaging/gsm-copyright /usr/share/doc/ameriboard/gsm-copyright
+"${SUDO[@]}" install -m 0644 packaging/third-party-licenses/* /usr/share/doc/ameriboard/third-party-licenses/
 "${SUDO[@]}" install -m 0755 packaging/configure-proxy.sh /usr/lib/ameriboard/configure-proxy.sh
 "${SUDO[@]}" systemctl daemon-reload
 "${SUDO[@]}" systemctl enable ameriboard.service

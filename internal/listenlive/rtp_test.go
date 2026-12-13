@@ -2,8 +2,16 @@ package listenlive
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
+
+func TestConnectCommandIncludesBridgeDescription(t *testing.T) {
+	command := connectCommand(34140, "AMBL0123ABCD")
+	if !strings.HasSuffix(command, "AMBL0123ABCD Puente de escucha Ameriboard") {
+		t.Fatalf("unexpected temporary station description: %q", command)
+	}
+}
 
 func TestGSMPayload(t *testing.T) {
 	data := bytes.Repeat([]byte{7}, 132)
