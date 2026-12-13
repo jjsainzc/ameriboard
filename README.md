@@ -207,7 +207,9 @@ está limitado a tres segundos y a 30 resultados.
 
 Listen Live está habilitado por defecto cuando sus dependencias están
 disponibles. En cada servidor que vaya a proporcionar audio se requieren TLB,
-`ffmpeg` e `iptables`. Para desactivarlo o cambiar el puerto, configura
+`ffmpeg` e `iptables`. El paquete Debian declara `ffmpeg` e `iptables` como
+dependencias, por lo que APT los instala también en servidores sin TLB. Para
+desactivarlo o cambiar el puerto, configura
 `/etc/ameriboard/ameriboard.yaml`:
 
 ```yaml

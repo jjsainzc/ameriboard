@@ -36,6 +36,9 @@ nfpms:
     license: Proprietary
     section: web
     priority: optional
+    dependencies:
+      - ffmpeg
+      - iptables
     contents:
       - src: packaging/ameriboard.service
         dst: /etc/systemd/system/ameriboard.service
