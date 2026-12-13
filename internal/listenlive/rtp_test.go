@@ -2,13 +2,12 @@ package listenlive
 
 import (
 	"bytes"
-	"strings"
 	"testing"
 )
 
 func TestConnectCommandIncludesBridgeDescription(t *testing.T) {
 	command := connectCommand(34140, "AMBL0123ABCD")
-	if !strings.HasSuffix(command, "AMBL0123ABCD Puente de escucha Ameriboard") {
+	if command != "connect -r -p 34140 127.0.0.2 AMBL0123ABCD Listen-live" {
 		t.Fatalf("unexpected temporary station description: %q", command)
 	}
 }

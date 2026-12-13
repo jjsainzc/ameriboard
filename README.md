@@ -251,14 +251,15 @@ los perfiles remotos usan el proxy HTTP(S) existente, sin abrir puertos web
 adicionales. Apache y Nginx deben utilizar las configuraciones de proxy
 actualizadas incluidas en el paquete. TLB debe permitir una conexión adicional
 y tener activado el enlace entre conferencias (`LinkConferences`).
-La conexión se comparte entre los oyentes y se cierra cuando termina el último.
+Todos los oyentes de un servidor comparten una sola conexión a TLB, no una por
+persona; se cierra cuando termina el último.
 Durante los silencios se envía audio silencioso para facilitar que el proxy
 detecte una desconexión. El registro de Ameriboard indica si se liberaron los
 puertos RTP o si no se pudo confirmar la desconexión.
 La estación temporal se excluye de las tablas y del histórico de Ameriboard
 mientras se administra la conexión, pero sigue siendo visible en TLB y en otros
-clientes que consulten directamente a TLB. Su descripción es «Puente de escucha
-Ameriboard», aunque la información mostrada depende del cliente. No se eliminan
+clientes que consulten directamente a TLB. Su descripción corta es «Listen-live»,
+aunque la información mostrada depende del cliente. No se eliminan
 registros anteriores.
 
 Si Ameriboard termina de forma abrupta, la regla puede permanecer para evitar

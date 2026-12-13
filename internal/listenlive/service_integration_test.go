@@ -29,6 +29,36 @@ func TestStationRemainsKnownDuringCleanup(t *testing.T) {
 	}
 }
 
+func TestSubscribersShareOneConnection(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	existing := make(chan []byte)
+	current := &stream{
+		ctx: ctx, cancel: cancel, name: "AMBL0123ABCD", subs: map[chan []byte]struct{}{existing: {}},
+	}
+	service := &Service{current: current}
+	first, stopFirst, err := service.Subscribe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, stopSecond, err := service.Subscribe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(current.subs, existing)
+	if first == second || service.current != current || len(current.subs) != 2 {
+		t.Fatal("listeners did not share the existing connection")
+	}
+	stopFirst()
+	if ctx.Err() != nil || len(current.subs) != 1 {
+		t.Fatal("first listener disconnected the shared connection")
+	}
+	stopSecond()
+	if ctx.Err() == nil || len(current.subs) != 0 {
+		t.Fatal("last listener did not cancel the shared connection")
+	}
+}
+
 func TestLocalEchoLinkAudioIntegration(t *testing.T) {
 	if os.Getenv("AMERIBOARD_LISTEN_LIVE_INTEGRATION") != "1" {
 		t.Skip("requires an explicitly enabled local TLB and a test transmission")

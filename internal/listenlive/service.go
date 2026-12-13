@@ -216,7 +216,7 @@ func command(ctx context.Context, name string, args ...string) error {
 }
 
 func connectCommand(port int, station string) string {
-	return fmt.Sprintf("connect -r -p %d 127.0.0.2 %s Puente de escucha Ameriboard", port, station)
+	return fmt.Sprintf("connect -r -p %d 127.0.0.2 %s Listen-live", port, station)
 }
 
 func listenLoopback(ctx context.Context, port int) (net.PacketConn, error) {
