@@ -1,5 +1,10 @@
 package monitoring
 
+/**
+ * Este archivo contiene la definición de las opciones de monitoreo
+ * y funciones auxiliares para gestionarlas.
+ */
+
 type Options struct {
 	YSF      bool `json:"ysf"`
 	NXDN     bool `json:"nxdn"`

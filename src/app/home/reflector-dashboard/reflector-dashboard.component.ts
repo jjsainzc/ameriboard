@@ -146,37 +146,52 @@ export class ReflectorDashboardComponent implements OnInit {
   ];
 
   private sortStationsByActivity(stations: YsfStation[], activities: YsfActivity[]): YsfStation[] {
-    const activityByCallsign = new Map<string, YsfActivity>();
-    for (const activity of activities) {
-      const callsign = activity.callsign.trim().toUpperCase();
-      if (callsign && !activityByCallsign.has(callsign)) {
-        activityByCallsign.set(callsign, activity);
-      }
-    }
+    const normalize = (value: string): string => value.trim().toUpperCase();
+    const ordered = stations.map(station => {
+      const callsign = normalize(station.callsign);
+      let activityIndex = -1;
+      let activityPriority = Number.MAX_SAFE_INTEGER;
 
-    return stations.map(station => {
-      const activity = activityByCallsign.get(station.callsign.trim().toUpperCase());
+      activities.forEach((activity, index) => {
+        const activityCallsign = normalize(activity.callsign);
+        const gateway = normalize(activity.gateway);
+        const hasGateway = gateway !== '' && gateway !== '—';
+        const isCallsignMatch = activityCallsign === callsign;
+        // YSF logs can omit the "-DVS" suffix used by a connected bridge.
+        const isDvsGatewayAlias = hasGateway && callsign === `${gateway}-DVS`;
+        const isGatewayMatch = hasGateway && gateway === callsign;
+        const priority = isDvsGatewayAlias ? 0 : isGatewayMatch ? 1 : isCallsignMatch ? 2 : -1;
+        if (priority >= 0 && (activityIndex < 0 || index < activityIndex)) {
+          activityIndex = index;
+          activityPriority = priority;
+        } else if (index === activityIndex && priority >= 0) {
+          activityPriority = Math.min(activityPriority, priority);
+        }
+      });
+
+      const activity = activityIndex >= 0 ? activities[activityIndex] : undefined;
       return {
-        ...station,
-        lastActivity: station.lastActivity || activity?.rxTime || station.since
+        station: {
+          ...station,
+          lastActivity: activity?.rxTime || station.lastActivity || station.since
+        },
+        callsign,
+        activityIndex,
+        activityPriority
       };
-    }).sort((a, b) => {
-      const rankA = activityByCallsign.has(a.callsign.trim().toUpperCase()) ? 0 : 1;
-      const rankB = activityByCallsign.has(b.callsign.trim().toUpperCase()) ? 0 : 1;
-      if (rankA !== rankB) {
-        return rankA - rankB;
+    });
+
+    return ordered.sort((a, b) => {
+      if (a.activityIndex !== b.activityIndex) {
+        if (a.activityIndex < 0) { return 1; }
+        if (b.activityIndex < 0) { return -1; }
+        return a.activityIndex - b.activityIndex;
       }
-      if (rankA === 0) {
-        const activityIndexA = activities.findIndex(item =>
-          item.callsign.trim().toUpperCase() === a.callsign.trim().toUpperCase()
-        );
-        const activityIndexB = activities.findIndex(item =>
-          item.callsign.trim().toUpperCase() === b.callsign.trim().toUpperCase()
-        );
-        return activityIndexA - activityIndexB;
+      if (a.activityPriority !== b.activityPriority) {
+        return a.activityPriority - b.activityPriority;
       }
       return a.callsign.localeCompare(b.callsign);
-    });
+    }).map(entry => entry.station);
   }
 
   ngOnInit(): void {

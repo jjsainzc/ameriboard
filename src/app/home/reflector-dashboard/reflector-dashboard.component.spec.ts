@@ -436,6 +436,45 @@ describe('ReflectorDashboardComponent', () => {
     http.verify();
   });
 
+  it('sorts bridge stations first across YSF, pYSF, and NXDN when activity reports their gateway callsign', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorDashboardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ReflectorDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne(request => request.url.endsWith('/api/profiles')).flush([]);
+    const connected = [
+      { callsign: 'HC1LNM', ip: '192.0.2.3', type: 'Gateway', since: '10:00' },
+      { callsign: 'WB4TWQ', ip: '192.0.2.1', type: 'Gateway', since: '10:00', lastActivity: '15/12/2026 13:28:02' },
+      { callsign: 'WB4TWQ-DVS', ip: '192.0.2.2', type: 'Gateway', since: '15:40' }
+    ];
+    const recentActivity = [{
+      callsign: 'HC1LNM', gateway: 'WB4TWQ', rxTime: '15/12/2026 15:42:22',
+      duration: '12s', ago: 'hace 5s', target: 'ALL'
+    }];
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush({
+      header: { title: 'Test', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+      stats: { ysfConnectedNow: 3, ysfTx24h: 1, dmrTx24h: 0, stations24h: 1 },
+      ysfConnectedList: connected,
+      ysfLastTx: recentActivity,
+      pysfReflector: { available: true, connected, lastHeard: recentActivity },
+      nxdnReflector: { available: true, tg: '8465', port: '41400', connected, lastHeard: recentActivity }
+    });
+    fixture.detectChanges();
+    const stations = fixture.componentInstance.ysfConnectedPages.rows();
+    expect(stations[0].callsign).toBe('WB4TWQ-DVS');
+    expect(stations[0].lastActivity).toBe('15/12/2026 15:42:22');
+    expect(stations[1].callsign).toBe('WB4TWQ');
+    expect(stations[2].callsign).toBe('HC1LNM');
+    expect(fixture.componentInstance.pysfConnectedPages.rows()[0].callsign).toBe('WB4TWQ-DVS');
+    expect(fixture.componentInstance.nxdnConnectedPages.rows()[0].callsign).toBe('WB4TWQ-DVS');
+    fixture.destroy();
+    http.verify();
+  });
+
   it('displays the IP of each connected YSF station', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],

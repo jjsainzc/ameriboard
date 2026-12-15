@@ -1,5 +1,10 @@
 package listenlive
 
+/**
+ * Este archivo contiene funciones para procesar paquetes RTP y RTCP
+ * utilizados por el servicio Listen-live.
+ */
+
 import (
 	"encoding/binary"
 	"errors"

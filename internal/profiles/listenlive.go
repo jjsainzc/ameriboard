@@ -1,5 +1,10 @@
 package profiles
 
+/**
+ * Este archivo contiene controladores y funciones auxiliares para gestionar
+ * el estado y la transmisión de audio del servicio Listen-live en los perfiles.
+ */
+
 import (
 	"encoding/json"
 	"fmt"

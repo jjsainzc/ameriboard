@@ -1,5 +1,11 @@
 package listenlive
 
+/**
+ * Este archivo contiene funciones para instalar y gestionar reglas de nftables:
+ * para proteger el servicio Listen-live rechazando el tráfico UDP no deseado
+ * dirigido a puertos específicos de la interfaz de bucle invertido.
+ */
+
 import (
 	"encoding/binary"
 	"errors"
