@@ -153,6 +153,7 @@
           <h2>{{ d.ysfReflectorInfo.name }}</h2>
           <span class="count-pill">{{ d.ysfConnected.length }}</span>
         </div>
+        <app-listen-live mode="ysf" [profileId]="selectedProfileId()" />
         <app-table-pagination placement="top" label="estaciones YSF conectadas" [pagination]="ysfConnectedPages" />
         <div class="table-responsive">
           <table>

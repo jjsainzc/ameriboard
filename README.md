@@ -203,6 +203,27 @@ para que permanezcan disponibles tras reiniciar. No modifica el historial.
 Depende de Internet y registra y muestra los fallos de consulta o guardado;
 está limitado a tres segundos y a 30 resultados.
 
+### Escucha en vivo de YSF C++
+
+El botón **Escuchar en vivo** de la tarjeta YSF C++ reproduce las llamadas
+DN (V/D modo 2) del reflector. Los modos de voz distintos de DN, como VW, no
+se decodifican y muestran un aviso mientras se escucha. Esta función no está
+implementada para el reflector Python. La escucha YSF es experimental y
+requiere validación con transmisiones reales en el sistema de destino.
+
+Ameriboard lee el puerto de `[Network]` en `ysf_reflector_config` y crea
+una conexión temporal de solo recepción por loopback. Los oyentes del mismo
+servidor comparten la conexión, que se cierra al desconectarse el último.
+Puede aparecer en el reflector como `AMBY…`. No necesita DVSwitch, FFmpeg
+ni dispositivo de audio en el servidor; el sonido se reproduce en el navegador
+por la misma URL del panel. Para un perfil remoto, ambos servidores deben tener
+esta función instalada. Solo suena una fuente por pestaña.
+
+La escucha es pública en el sitio local y en perfiles visibles; los perfiles
+ocultos requieren sesión de administrador. Desactivar el monitoreo YSF o
+configurar `listen_live_enabled: false` también desactiva la escucha. Usa HTTPS
+y revisa el registro de Ameriboard si el reflector no responde.
+
 ### Escucha en vivo de NXDN
 
 En la tarjeta NXDN, pulsa **Escuchar en vivo** para recibir el tráfico del
@@ -235,7 +256,7 @@ puede establecer la protección, la escucha no se inicia y se registra el error.
 El paquete Debian no requiere ni instala `iptables` automáticamente y no cambia
 los repositorios del sistema.
 
-Para desactivar la escucha de EchoLink y NXDN o cambiar el puerto de EchoLink, configura
+Para desactivar la escucha de EchoLink, NXDN y YSF o cambiar el puerto de EchoLink, configura
 `/etc/ameriboard/ameriboard.yaml`:
 
 ```yaml

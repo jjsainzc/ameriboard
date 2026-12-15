@@ -18,8 +18,8 @@ import (
 	"ameriboard/internal/config"
 	"ameriboard/internal/controllers"
 	"ameriboard/internal/listenlive"
-	"ameriboard/internal/nxdnlive"
 	"ameriboard/internal/profiles"
+	"ameriboard/internal/reflectorlive"
 	"ameriboard/internal/routes"
 	"ameriboard/internal/web"
 
@@ -122,9 +122,12 @@ func run() error {
 	}
 	sites := profiles.NewHandler(store)
 	if cfg.ListenLiveEnabled {
-		nxdnLive := nxdnlive.New("/etc/NXDNReflector.ini")
+		nxdnLive := reflectorlive.New("/etc/NXDNReflector.ini")
 		sites.SetNXDNLive(nxdnLive)
 		defer nxdnLive.Close()
+		ysfLive := reflectorlive.NewYSF(cfg.YSFReflectorConfig)
+		sites.SetYSFLive(ysfLive)
+		defer ysfLive.Close()
 		live, err := listenlive.New(cfg.ListenLivePort, cfg.EchoLinkCommand)
 		if err != nil {
 			log.Printf("Listen Live no disponible: %v", err)

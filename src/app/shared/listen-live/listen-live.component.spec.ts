@@ -137,6 +137,39 @@ describe('ListenLiveComponent', () => {
     fixture.destroy();
   });
 
+  it('switches to YSF and warns about unsupported voice modes', async () => {
+    vi.stubGlobal('AudioContext', class {
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+    });
+    const calls: { url: string; signal: AbortSignal }[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, options: { signal: AbortSignal }) => {
+      calls.push({ url, signal: options.signal });
+      if (url.endsWith('/status')) return Promise.resolve(Response.json({ active: true, unsupportedMode: true }));
+      return new Promise<Response>(() => {});
+    }));
+    const nxdn = TestBed.createComponent(ListenLiveComponent);
+    nxdn.componentRef.setInput('mode', 'nxdn');
+    const ysf = TestBed.createComponent(ListenLiveComponent);
+    ysf.componentRef.setInput('mode', 'ysf');
+    ysf.componentRef.setInput('profileId', 'remote');
+    nxdn.detectChanges();
+    ysf.detectChanges();
+    void nxdn.componentInstance.start();
+    await Promise.resolve();
+    const oldRequest = calls.find(call => call.url.endsWith('/api/nxdn-listen-live'));
+    void ysf.componentInstance.start();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    ysf.detectChanges();
+    expect(oldRequest?.signal.aborted).toBe(true);
+    expect(nxdn.componentInstance.active()).toBe(false);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/ysf-listen-live'))).toBe(true);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/ysf-listen-live/status'))).toBe(true);
+    expect(ysf.nativeElement.textContent).toContain('solo se escucha DN (VD2)');
+    nxdn.destroy();
+    ysf.destroy();
+  });
+
   it('explains when Listen Live is unavailable', async () => {
     vi.stubGlobal('AudioContext', class {
       resume() { return Promise.resolve(); }

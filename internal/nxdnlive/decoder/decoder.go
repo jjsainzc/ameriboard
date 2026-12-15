@@ -5,13 +5,14 @@ package mbelib
 import (
 	"encoding/binary"
 	"errors"
+	"math/bits"
 	"sync"
 	"unsafe"
 
 	"modernc.org/libc"
 )
 
-// Decoder holds the synthesis state for one NXDN voice stream.
+// Decoder holds the synthesis state for one AMBE voice stream.
 type Decoder struct {
 	tls *libc.TLS
 	mem [7]uintptr
@@ -29,7 +30,7 @@ func New() (*Decoder, error) {
 		d.mem[i] = libc.Xcalloc(d.tls, 1, size)
 		if d.mem[i] == 0 {
 			d.Close()
-			return nil, errors.New("no se pudo reservar memoria para el decodificador NXDN")
+			return nil, errors.New("no se pudo reservar memoria para el decodificador AMBE")
 		}
 	}
 	d.Reset()
@@ -65,4 +66,22 @@ func (d *Decoder) Close() {
 	}
 	d.tls.Close()
 	d.tls = nil
+}
+
+// Golay24 decodes an extended Golay codeword and rejects uncorrectable errors.
+func Golay24(code uint32) (uint16, bool) {
+	synthesisMu.Lock()
+	defer synthesisMu.Unlock()
+	block := int64(code >> 1)
+	mbe_checkGolayBlock__ccgo_gp(nil, unsafe.Pointer(&block))
+	data := uint16(block)
+	var parity uint32
+	for i, generator := range golayGenerator {
+		if data&(1<<uint(11-i)) != 0 {
+			parity ^= uint32(generator)
+		}
+	}
+	word := (uint32(data)<<11 | parity) << 1
+	word |= uint32(bits.OnesCount32(word) & 1)
+	return data, bits.OnesCount32(word^code) <= 3
 }

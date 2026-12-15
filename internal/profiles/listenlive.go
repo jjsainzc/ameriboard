@@ -19,8 +19,17 @@ import (
 )
 
 type listenLiveStatus struct {
-	Active bool `json:"active"`
+	Active          bool `json:"active"`
+	UnsupportedMode bool `json:"unsupportedMode,omitempty"`
 }
+
+type liveMode string
+
+const (
+	echoLive liveMode = "echo"
+	nxdnLive liveMode = "nxdn"
+	ysfLive  liveMode = "ysf"
+)
 
 func (h *Handler) localListenLiveStatus(c echo.Context) error {
 	h.mu.Lock()
@@ -37,7 +46,7 @@ func (h *Handler) localListenLiveStatus(c echo.Context) error {
 }
 
 func (h *Handler) profileListenLiveStatus(c echo.Context) error {
-	return h.profileLiveStatus(c, false)
+	return h.profileLiveStatus(c, echoLive)
 }
 
 func (h *Handler) localNXDNLiveStatus(c echo.Context) error {
@@ -55,24 +64,50 @@ func (h *Handler) localNXDNLiveStatus(c echo.Context) error {
 }
 
 func (h *Handler) profileNXDNLiveStatus(c echo.Context) error {
-	return h.profileLiveStatus(c, true)
+	return h.profileLiveStatus(c, nxdnLive)
 }
 
-func livePath(nxdn bool) string {
-	if nxdn {
+func (h *Handler) localYSFLiveStatus(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.ysfLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live YSF no está disponible")
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, listenLiveStatus{Active: h.ysfLive.Active(), UnsupportedMode: h.ysfLive.UnsupportedMode()})
+}
+
+func (h *Handler) profileYSFLiveStatus(c echo.Context) error {
+	return h.profileLiveStatus(c, ysfLive)
+}
+
+func livePath(mode liveMode) string {
+	switch mode {
+	case nxdnLive:
 		return "/api/nxdn-listen-live"
+	case ysfLive:
+		return "/api/ysf-listen-live"
+	default:
+		return "/api/listen-live"
 	}
-	return "/api/listen-live"
 }
 
-func liveEnabled(options monitoring.Options, nxdn bool) bool {
-	if nxdn {
+func liveEnabled(options monitoring.Options, mode liveMode) bool {
+	switch mode {
+	case nxdnLive:
 		return options.NXDN
+	case ysfLive:
+		return options.YSF
+	default:
+		return options.EchoLink
 	}
-	return options.EchoLink
 }
 
-func (h *Handler) profileLiveStatus(c echo.Context, nxdn bool) error {
+func (h *Handler) profileLiveStatus(c echo.Context, mode liveMode) error {
 	profiles, err := h.store.list()
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
@@ -81,10 +116,10 @@ func (h *Handler) profileLiveStatus(c echo.Context, nxdn bool) error {
 		if profile.ID != c.Param("id") || (!profile.Visible && !h.authenticated(c)) {
 			continue
 		}
-		if !liveEnabled(monitoring.Resolve(profile.Monitoring), nxdn) {
+		if !liveEnabled(monitoring.Resolve(profile.Monitoring), mode) {
 			return echo.ErrNotFound
 		}
-		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+livePath(nxdn)+"/status", nil)
+		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+livePath(mode)+"/status", nil)
 		if err != nil {
 			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
 		}
@@ -97,14 +132,15 @@ func (h *Handler) profileLiveStatus(c echo.Context, nxdn bool) error {
 			return echo.NewHTTPError(http.StatusBadGateway, fmt.Sprintf("El estado de escucha remoto respondió con código %d", response.StatusCode))
 		}
 		var status struct {
-			Active *bool `json:"active"`
+			Active          *bool `json:"active"`
+			UnsupportedMode *bool `json:"unsupportedMode"`
 		}
 		data, err := io.ReadAll(io.LimitReader(response.Body, 4097))
 		if err != nil || len(data) > 4096 || json.Unmarshal(data, &status) != nil || status.Active == nil {
 			return echo.NewHTTPError(http.StatusBadGateway, "Respuesta de estado de escucha remoto inválida")
 		}
 		c.Response().Header().Set("Cache-Control", "no-store")
-		return c.JSON(http.StatusOK, listenLiveStatus{Active: *status.Active})
+		return c.JSON(http.StatusOK, listenLiveStatus{Active: *status.Active, UnsupportedMode: status.UnsupportedMode != nil && *status.UnsupportedMode})
 	}
 	return echo.ErrNotFound
 }
@@ -139,6 +175,19 @@ func (h *Handler) localNXDNLive(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live NXDN no está disponible")
 	}
 	return serveLive(c, h.nxdnLive)
+}
+
+func (h *Handler) localYSFLive(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.ysfLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live YSF no está disponible")
+	}
+	return serveLive(c, h.ysfLive)
 }
 
 type liveService interface {
@@ -185,14 +234,18 @@ func serveLive(c echo.Context, service liveService) error {
 }
 
 func (h *Handler) profileListenLive(c echo.Context) error {
-	return h.profileLive(c, false)
+	return h.profileLive(c, echoLive)
 }
 
 func (h *Handler) profileNXDNLive(c echo.Context) error {
-	return h.profileLive(c, true)
+	return h.profileLive(c, nxdnLive)
 }
 
-func (h *Handler) profileLive(c echo.Context, nxdn bool) error {
+func (h *Handler) profileYSFLive(c echo.Context) error {
+	return h.profileLive(c, ysfLive)
+}
+
+func (h *Handler) profileLive(c echo.Context, mode liveMode) error {
 	profiles, err := h.store.list()
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
@@ -201,10 +254,10 @@ func (h *Handler) profileLive(c echo.Context, nxdn bool) error {
 		if profile.ID != c.Param("id") || (!profile.Visible && !h.authenticated(c)) {
 			continue
 		}
-		if !liveEnabled(monitoring.Resolve(profile.Monitoring), nxdn) {
+		if !liveEnabled(monitoring.Resolve(profile.Monitoring), mode) {
 			return echo.ErrNotFound
 		}
-		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+livePath(nxdn), nil)
+		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+livePath(mode), nil)
 		if err != nil {
 			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
 		}

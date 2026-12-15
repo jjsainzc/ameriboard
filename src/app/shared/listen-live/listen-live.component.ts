@@ -34,6 +34,9 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
         <span><i class="high"></i>Alto &gt; −14 dBFS</span>
       </div>
       @if (message()) { <span class="listen-live-status" role="status">{{ message() }}</span> }
+      @if (active() && unsupportedMode()) {
+        <span class="listen-live-status" role="status">Modo de voz YSF no compatible; solo se escucha DN (VD2).</span>
+      }
       @if (!active() && sharedActive()) {
         <span class="listen-live-status" role="status">Ya hay una conexión de escucha activa o finalizando. Pulsa para escuchar.</span>
       }
@@ -80,7 +83,7 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
 export class ListenLiveComponent {
   private static playing?: ListenLiveComponent;
   readonly profileId = input('');
-  readonly mode = input<'echolink' | 'nxdn'>('echolink');
+  readonly mode = input<'echolink' | 'nxdn' | 'ysf'>('echolink');
   readonly active = signal(false);
   readonly level = signal(-60);
   readonly levelZone = computed(() => this.level() < -33 ? 'low' : this.level() <= -14 ? 'good' : 'high');
@@ -88,6 +91,7 @@ export class ListenLiveComponent {
   readonly message = signal('');
   readonly sharedActive = signal(false);
   readonly statusError = signal('');
+  readonly unsupportedMode = signal(false);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private abort?: AbortController;
@@ -102,11 +106,12 @@ export class ListenLiveComponent {
       const mode = this.mode();
       this.stop();
       this.sharedActive.set(false);
+      this.unsupportedMode.set(false);
       this.statusError.set('');
       const abort = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
-      const endpoint = mode === 'nxdn' ? 'nxdn-listen-live' : 'listen-live';
+      const endpoint = mode === 'echolink' ? 'listen-live' : `${mode}-listen-live`;
       const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/${endpoint}/status` : `/api/${endpoint}/status`;
       const checkStatus = async () => {
         try {
@@ -116,12 +121,17 @@ export class ListenLiveComponent {
           if (typeof status !== 'object' || status === null || !('active' in status) || typeof status.active !== 'boolean') {
             throw new Error('respuesta inválida');
           }
+          if ('unsupportedMode' in status && typeof status.unsupportedMode !== 'boolean') {
+            throw new Error('respuesta inválida');
+          }
           if (abort.signal.aborted) return;
           this.sharedActive.set(status.active);
+          this.unsupportedMode.set('unsupportedMode' in status && status.unsupportedMode === true);
           this.statusError.set('');
         } catch (error) {
           if (abort.signal.aborted) return;
           this.sharedActive.set(false);
+          this.unsupportedMode.set(false);
           this.statusError.set(`No se pudo consultar el estado de escucha (${error instanceof Error ? error.message : 'error desconocido'}).`);
         }
         if (!abort.signal.aborted) timer = setTimeout(checkStatus, 5000);
@@ -150,14 +160,14 @@ export class ListenLiveComponent {
       await context.resume();
       const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
       const profile = this.profileId();
-      const endpoint = this.mode() === 'nxdn' ? 'nxdn-listen-live' : 'listen-live';
+      const endpoint = this.mode() === 'echolink' ? 'listen-live' : `${this.mode()}-listen-live`;
       const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/${endpoint}` : `/api/${endpoint}`;
       const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
       if (!response.ok || !response.body) {
         throw new Error(response.status === 503
-          ? this.mode() === 'nxdn'
-            ? 'Listen Live NXDN no está disponible. Revisa el reflector y el registro de Ameriboard.'
-            : 'Listen Live no está disponible. Revisa TLB, el cortafuegos y el registro de Ameriboard.'
+          ? this.mode() === 'echolink'
+            ? 'Listen Live no está disponible. Revisa TLB, el cortafuegos y el registro de Ameriboard.'
+            : `Listen Live ${this.mode().toUpperCase()} no está disponible. Revisa el reflector y el registro de Ameriboard.`
           : `El servicio respondió con código ${response.status}`);
       }
       this.message.set('Escuchando');
@@ -195,7 +205,7 @@ export class ListenLiveComponent {
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.connect(context.destination);
-        if (this.mode() === 'nxdn') {
+        if (this.mode() !== 'echolink') {
           if (this.nextTime <= context.currentTime || this.nextTime > context.currentTime + 2) {
             this.nextTime = context.currentTime + 0.25;
           }

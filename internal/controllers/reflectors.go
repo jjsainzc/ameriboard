@@ -323,18 +323,18 @@ var (
 	mmdvmYsfDataRe   = regexp.MustCompile(`YSF,\s+received network data from\s+[A-Z0-9\-/]+\s+to\s+([A-Z0-9\-/]+)\s+at\s+([A-Z0-9\-/]+)`)
 
 	// MMDVM_Bridge: inicio y fin de transmisión en los modos de DVSwitch.
-	dvSwitchBeginTxRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+Begin TX:.*?src=(\d+).*?dst=([A-Z0-9\-/]+).*?metadata=([A-Z0-9\-/]+)`)
-	dvSwitchTxOffRe         = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+TX state = OFF(?:,\s+DMR frame count was\s+(\d+)\s+frames)?`)
-	dvSwitchVoiceHeaderRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network voice header from\s+([A-Z0-9-]+)\s+to\s+(?:TG\s+)?([A-Z0-9-]+)(?:\s+(via\s+.+))?`)
+	dvSwitchBeginTxRe          = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+Begin TX:.*?src=(\d+).*?dst=([A-Z0-9\-/]+).*?metadata=([A-Z0-9\-/]+)`)
+	dvSwitchTxOffRe            = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*),\s+TX state = OFF(?:,\s+DMR frame count was\s+(\d+)\s+frames)?`)
+	dvSwitchVoiceHeaderRe      = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network voice header from\s+([A-Z0-9-]+)\s+to\s+(?:TG\s+)?([A-Z0-9-]+)(?:\s+(via\s+.+))?`)
 	dvSwitchNetworkHeaderRe    = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network header from\s+([A-Z0-9-]+)(?:\s+/\s*[A-Z]*)?\s+to\s+([A-Z0-9/]+)(?:\s+(via\s+.+))?`)
 	dvSwitchNetworkLateEntryRe = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network late entry from\s+([A-Z0-9-]+)\s+to TG\s+([A-Z0-9-]+)`)
 	dvSwitchNetworkTXRe        = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network transmission from\s+([A-Z0-9-]+)\s+to TG\s+([A-Z0-9-]+)`)
 	dvSwitchNetworkDataRe      = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network data from\s+([A-Z0-9-]+)\s+to\s+([A-Z0-9-]+)\s+at\s+([A-Z0-9-]+)`)
 	dvSwitchNetworkEndRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,\s+received network end of (?:voice )?transmission`)
 	dvSwitchMetricModeRe       = regexp.MustCompile(`^[MI]:\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([A-Za-z][A-Za-z0-9-]*)(?:\s+Slot\s+\d+)?,`)
-	durationMetricRe        = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*seconds`)
-	lossMetricRe            = regexp.MustCompile(`(\d+(?:\.\d+)?)%\s*packet loss`)
-	berMetricRe             = regexp.MustCompile(`BER:\s*(\d+(?:\.\d+)?)%`)
+	durationMetricRe           = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*seconds`)
+	lossMetricRe               = regexp.MustCompile(`(\d+(?:\.\d+)?)%\s*packet loss`)
+	berMetricRe                = regexp.MustCompile(`BER:\s*(\d+(?:\.\d+)?)%`)
 )
 
 type activeYSFTx struct {
@@ -672,6 +672,48 @@ func openYSFReflectorConfig(path, alternate string) (*os.File, error) {
 		return os.Open(alternate)
 	}
 	return file, err
+}
+
+func ReadYSFPort(path string) (string, error) {
+	if path == "" {
+		path = "/etc/YSFReflector.ini"
+	}
+	alternate := ""
+	switch path {
+	case "/etc/YSFreflector.ini":
+		alternate = "/etc/YSFReflector.ini"
+	case "/etc/YSFReflector.ini":
+		alternate = "/etc/YSFreflector.ini"
+	}
+	file, err := openYSFReflectorConfig(path, alternate)
+	if err != nil {
+		return "", fmt.Errorf("abrir configuración YSF: %w", err)
+	}
+	var port, section string
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section = strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if ok && section == "network" && strings.EqualFold(strings.TrimSpace(key), "port") {
+			port = strings.TrimSpace(value)
+		}
+	}
+	scanErr := scanner.Err()
+	closeErr := file.Close()
+	if scanErr != nil {
+		return "", fmt.Errorf("leer configuración YSF: %w", scanErr)
+	}
+	if closeErr != nil {
+		return "", fmt.Errorf("cerrar configuración YSF: %w", closeErr)
+	}
+	return port, nil
 }
 
 func parseYSFActivePort() string {

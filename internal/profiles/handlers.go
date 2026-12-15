@@ -20,7 +20,7 @@ import (
 
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
-	"ameriboard/internal/nxdnlive"
+	"ameriboard/internal/reflectorlive"
 
 	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
@@ -44,7 +44,8 @@ type Handler struct {
 	remoteFailures  *rate.Limiter
 	executeEchoLink func(context.Context, EchoLinkAction) (string, error)
 	listenLive      *listenlive.Service
-	nxdnLive        *nxdnlive.Service
+	nxdnLive        *reflectorlive.Service
+	ysfLive         *reflectorlive.Service
 }
 
 type EchoLinkAction struct {
@@ -159,8 +160,12 @@ func (h *Handler) SetListenLive(service *listenlive.Service) {
 	h.listenLive = service
 }
 
-func (h *Handler) SetNXDNLive(service *nxdnlive.Service) {
+func (h *Handler) SetNXDNLive(service *reflectorlive.Service) {
 	h.nxdnLive = service
+}
+
+func (h *Handler) SetYSFLive(service *reflectorlive.Service) {
+	h.ysfLive = service
 }
 
 func publicDial(ctx context.Context, network, address string) (net.Conn, error) {
@@ -198,6 +203,10 @@ func (h *Handler) Register(group *echo.Group, basePath string, status echo.Handl
 	group.GET("/api/nxdn-listen-live/status", h.localNXDNLiveStatus)
 	group.GET("/api/profiles/:id/nxdn-listen-live", h.profileNXDNLive)
 	group.GET("/api/profiles/:id/nxdn-listen-live/status", h.profileNXDNLiveStatus)
+	group.GET("/api/ysf-listen-live", h.localYSFLive)
+	group.GET("/api/ysf-listen-live/status", h.localYSFLiveStatus)
+	group.GET("/api/profiles/:id/ysf-listen-live", h.profileYSFLive)
+	group.GET("/api/profiles/:id/ysf-listen-live/status", h.profileYSFLiveStatus)
 	group.POST("/api/admin/login", h.loginAdmin)
 	group.GET("/api/admin/setup", h.setupStatus)
 	group.POST("/api/admin/setup", h.setupAdmin)
