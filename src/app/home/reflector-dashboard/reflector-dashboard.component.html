@@ -308,6 +308,7 @@
             <h2>{{ d.nxdnTitle }}</h2>
             <span class="count-pill">{{ d.nxdnReflector.connected.length }}</span>
           </div>
+          <app-listen-live mode="nxdn" [profileId]="selectedProfileId()" />
           <app-table-pagination placement="top" label="estaciones NXDN conectadas" [pagination]="nxdnConnectedPages" />
           <div class="table-responsive">
             <table>

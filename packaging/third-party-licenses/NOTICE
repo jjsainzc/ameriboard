@@ -4,3 +4,15 @@ Copyright 2018 Google LLC. Licensed under Apache License 2.0; see nftables.txt.
 github.com/mdlayher/netlink: see netlink.txt.
 github.com/mdlayher/socket: see socket.txt.
 golang.org/x/net, golang.org/x/sys, golang.org/x/sync: see go.txt.
+
+mbelib: see mbelib.txt. The translated source was generated using ccgo v4.39.6
+from https://github.com/szechyjs/mbelib at commit
+9a04ed5c78176a9965f3d43f7aa1b1f5330e771f, using ambe3600x2450.c,
+mbelib.c and ecc.c for Linux amd64 and arm64. AMBE may be subject to patents;
+consult the mbelib project for its patent notice.
+modernc.org/libc: see modernc-libc.txt and modernc-libc-third-party.txt.
+modernc.org/mathutil: see modernc-mathutil.txt.
+modernc.org/memory: see modernc-memory.txt, modernc-memory-mmap.txt and go.txt.
+github.com/dustin/go-humanize: see go-humanize.txt.
+github.com/google/uuid: see uuid.txt.
+github.com/remyoudompheng/bigfft: see bigfft.txt.

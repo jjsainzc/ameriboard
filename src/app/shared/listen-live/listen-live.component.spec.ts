@@ -12,6 +12,7 @@ describe('ListenLiveComponent', () => {
       resume() { return Promise.resolve(); }
       close = close;
     });
+
     let requestSignal: AbortSignal | undefined;
     vi.stubGlobal('fetch', vi.fn((url: string, options: { signal: AbortSignal }) => {
       if (url.endsWith('/status')) return Promise.resolve(Response.json({ active: false }));
@@ -35,6 +36,38 @@ describe('ListenLiveComponent', () => {
     expect(fixture.nativeElement.querySelector('button svg rect')).toBeNull();
     expect(close).toHaveBeenCalledOnce();
     fixture.destroy();
+  });
+
+  it('switches exclusively to NXDN using the remote profile URL', async () => {
+    vi.stubGlobal('AudioContext', class {
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+    });
+    const calls: { url: string; signal: AbortSignal }[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, options: { signal: AbortSignal }) => {
+      calls.push({ url, signal: options.signal });
+      if (url.endsWith('/status')) return Promise.resolve(Response.json({ active: false }));
+      return new Promise<Response>(() => {});
+    }));
+    const echo = TestBed.createComponent(ListenLiveComponent);
+    const nxdn = TestBed.createComponent(ListenLiveComponent);
+    nxdn.componentRef.setInput('mode', 'nxdn');
+    nxdn.componentRef.setInput('profileId', 'remote');
+    echo.detectChanges();
+    nxdn.detectChanges();
+    void echo.componentInstance.start();
+    await Promise.resolve();
+    const echoRequest = calls.find(call => call.url.endsWith('/api/listen-live'));
+    expect(echoRequest?.signal.aborted).toBe(false);
+    void nxdn.componentInstance.start();
+    await Promise.resolve();
+    expect(echoRequest?.signal.aborted).toBe(true);
+    expect(echo.componentInstance.active()).toBe(false);
+    expect(nxdn.componentInstance.active()).toBe(true);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/nxdn-listen-live'))).toBe(true);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/nxdn-listen-live/status'))).toBe(true);
+    echo.destroy();
+    nxdn.destroy();
   });
 
   it('plays received PCM and reports its audio level', async () => {

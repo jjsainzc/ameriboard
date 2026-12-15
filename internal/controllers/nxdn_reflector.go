@@ -32,14 +32,10 @@ type nxdnEvent struct {
 	text string
 }
 
-func readNXDNReflectorStatus(iniPath, logDir string, now time.Time) (NXDNReflectorData, error) {
-	result := NXDNReflectorData{Connected: []YSFConnectedNow{}, LastHeard: []TXEntry{}}
+func ReadNXDNConfig(iniPath string) (tg, port string, err error) {
 	ini, err := os.Open(iniPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return result, nil
-	}
 	if err != nil {
-		return result, fmt.Errorf("abrir configuración NXDN: %w", err)
+		return "", "", fmt.Errorf("abrir configuración NXDN: %w", err)
 	}
 	section := ""
 	scanner := bufio.NewScanner(ini)
@@ -58,19 +54,32 @@ func readNXDNReflectorStatus(iniPath, logDir string, now time.Time) (NXDNReflect
 		}
 		key, value = strings.ToLower(strings.TrimSpace(key)), strings.TrimSpace(value)
 		if section == "general" && key == "tg" {
-			result.TG = value
+			tg = value
 		}
 		if section == "network" && key == "port" {
-			result.Port = value
+			port = value
 		}
 	}
 	scanErr := scanner.Err()
 	closeErr := ini.Close()
 	if scanErr != nil {
-		return result, fmt.Errorf("leer configuración NXDN: %w", scanErr)
+		return "", "", fmt.Errorf("leer configuración NXDN: %w", scanErr)
 	}
 	if closeErr != nil {
-		return result, fmt.Errorf("cerrar configuración NXDN: %w", closeErr)
+		return "", "", fmt.Errorf("cerrar configuración NXDN: %w", closeErr)
+	}
+	return tg, port, nil
+}
+
+func readNXDNReflectorStatus(iniPath, logDir string, now time.Time) (NXDNReflectorData, error) {
+	result := NXDNReflectorData{Connected: []YSFConnectedNow{}, LastHeard: []TXEntry{}}
+	var err error
+	result.TG, result.Port, err = ReadNXDNConfig(iniPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return result, nil
+	}
+	if err != nil {
+		return result, err
 	}
 
 	files, err := candidateLogFiles(logDir, "NXDNReflector", now)

@@ -20,6 +20,7 @@ import (
 
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
+	"ameriboard/internal/nxdnlive"
 
 	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
@@ -43,6 +44,7 @@ type Handler struct {
 	remoteFailures  *rate.Limiter
 	executeEchoLink func(context.Context, EchoLinkAction) (string, error)
 	listenLive      *listenlive.Service
+	nxdnLive        *nxdnlive.Service
 }
 
 type EchoLinkAction struct {
@@ -157,6 +159,10 @@ func (h *Handler) SetListenLive(service *listenlive.Service) {
 	h.listenLive = service
 }
 
+func (h *Handler) SetNXDNLive(service *nxdnlive.Service) {
+	h.nxdnLive = service
+}
+
 func publicDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -188,6 +194,10 @@ func (h *Handler) Register(group *echo.Group, basePath string, status echo.Handl
 	group.GET("/api/listen-live/status", h.localListenLiveStatus)
 	group.GET("/api/profiles/:id/listen-live", h.profileListenLive)
 	group.GET("/api/profiles/:id/listen-live/status", h.profileListenLiveStatus)
+	group.GET("/api/nxdn-listen-live", h.localNXDNLive)
+	group.GET("/api/nxdn-listen-live/status", h.localNXDNLiveStatus)
+	group.GET("/api/profiles/:id/nxdn-listen-live", h.profileNXDNLive)
+	group.GET("/api/profiles/:id/nxdn-listen-live/status", h.profileNXDNLiveStatus)
 	group.POST("/api/admin/login", h.loginAdmin)
 	group.GET("/api/admin/setup", h.setupStatus)
 	group.POST("/api/admin/setup", h.setupAdmin)

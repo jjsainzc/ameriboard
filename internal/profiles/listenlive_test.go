@@ -104,6 +104,7 @@ func TestProfileListenLiveVisibilityAndMonitoring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	visible, err := store.save(Profile{Name: "Público", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -142,5 +143,55 @@ func TestProfileListenLiveVisibilityAndMonitoring(t *testing.T) {
 	e.ServeHTTP(rec, httptest.NewRequest("GET", "/api/profiles/"+visible.ID+"/listen-live", nil))
 	if rec.Code != 200 || rec.Body.String() != "pcm" || requests != 1 {
 		t.Fatalf("public stream: %d %q requests=%d", rec.Code, rec.Body.String(), requests)
+	}
+}
+
+func TestNXDNLiveProfileVisibilityAndProxy(t *testing.T) {
+	store := NewStore(t.TempDir())
+	hidden, err := store.save(Profile{Name: "Privado", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: false}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled, err := store.save(Profile{Name: "Sin NXDN", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true, Monitoring: &monitoring.Options{EchoLink: true}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := store.save(Profile{Name: "Público", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(store)
+	requests := 0
+	h.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if !strings.HasPrefix(r.URL.String(), "https://remote.example/ameriboard/api/nxdn-listen-live") {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		body := "pcm"
+		if strings.HasSuffix(r.URL.Path, "/status") {
+			body = `{"active":true}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})
+	e := echo.New()
+	h.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(200) })
+	for _, profile := range []Profile{hidden, disabled} {
+		for _, suffix := range []string{"", "/status"} {
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest("GET", "/api/profiles/"+profile.ID+"/nxdn-listen-live"+suffix, nil))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("restricted NXDN request returned %d", rec.Code)
+			}
+		}
+	}
+	if requests != 0 {
+		t.Fatal("restricted profiles contacted remote")
+	}
+	for suffix, want := range map[string]string{"": "pcm", "/status": `{"active":true}`} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest("GET", "/api/profiles/"+visible.ID+"/nxdn-listen-live"+suffix, nil))
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+			t.Fatalf("NXDN proxy %s: %d %q", suffix, rec.Code, rec.Body.String())
+		}
 	}
 }

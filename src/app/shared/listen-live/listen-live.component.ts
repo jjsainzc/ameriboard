@@ -78,7 +78,9 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
   `],
 })
 export class ListenLiveComponent {
+  private static playing?: ListenLiveComponent;
   readonly profileId = input('');
+  readonly mode = input<'echolink' | 'nxdn'>('echolink');
   readonly active = signal(false);
   readonly level = signal(-60);
   readonly levelZone = computed(() => this.level() < -33 ? 'low' : this.level() <= -14 ? 'good' : 'high');
@@ -97,13 +99,15 @@ export class ListenLiveComponent {
   constructor() {
     effect((onCleanup) => {
       const profile = this.profileId();
+      const mode = this.mode();
       this.stop();
       this.sharedActive.set(false);
       this.statusError.set('');
       const abort = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
-      const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/listen-live/status` : '/api/listen-live/status';
+      const endpoint = mode === 'nxdn' ? 'nxdn-listen-live' : 'listen-live';
+      const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/${endpoint}/status` : `/api/${endpoint}/status`;
       const checkStatus = async () => {
         try {
           const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
@@ -132,7 +136,9 @@ export class ListenLiveComponent {
   }
 
   async start(): Promise<void> {
+    ListenLiveComponent.playing?.stop();
     this.stop();
+    ListenLiveComponent.playing = this;
     const generation = this.generation;
     this.active.set(true);
     this.message.set('Conectando…');
@@ -144,11 +150,14 @@ export class ListenLiveComponent {
       await context.resume();
       const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
       const profile = this.profileId();
-      const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/listen-live` : '/api/listen-live';
+      const endpoint = this.mode() === 'nxdn' ? 'nxdn-listen-live' : 'listen-live';
+      const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/${endpoint}` : `/api/${endpoint}`;
       const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
       if (!response.ok || !response.body) {
         throw new Error(response.status === 503
-          ? 'Listen Live no está disponible. Revisa TLB, el cortafuegos y el registro de Ameriboard.'
+          ? this.mode() === 'nxdn'
+            ? 'Listen Live NXDN no está disponible. Revisa el reflector y el registro de Ameriboard.'
+            : 'Listen Live no está disponible. Revisa TLB, el cortafuegos y el registro de Ameriboard.'
           : `El servicio respondió con código ${response.status}`);
       }
       this.message.set('Escuchando');
@@ -200,6 +209,7 @@ export class ListenLiveComponent {
   }
 
   stop(): void {
+    if (ListenLiveComponent.playing === this) ListenLiveComponent.playing = undefined;
     this.generation++;
     this.abort?.abort();
     this.abort = undefined;

@@ -203,6 +203,28 @@ para que permanezcan disponibles tras reiniciar. No modifica el historial.
 Depende de Internet y registra y muestra los fallos de consulta o guardado;
 está limitado a tres segundos y a 30 resultados.
 
+### Escucha en vivo de NXDN
+
+En la tarjeta NXDN, pulsa **Escuchar en vivo** para recibir el tráfico del
+reflector local, o el del perfil remoto seleccionado. Ameriboard usa el puerto
+y el TG de `/etc/NXDNReflector.ini` en el servidor que aloja el reflector.
+El decodificador está integrado en el mismo binario y no necesita DVSwitch,
+FFmpeg ni hardware de audio en el servidor. El audio se reproduce en el navegador
+mediante la misma URL del panel; para perfiles remotos ambos servidores deben
+tener esta función instalada.
+
+Los oyentes comparten una conexión temporal de solo recepción al reflector,
+que se cierra cuando se desconecta el último. La conexión aparece en los
+registros del reflector con un identificador temporal `AMBN…`. Solo puede sonar
+una fuente de escucha por pestaña: al iniciar NXDN se detiene EchoLink y
+viceversa. La escucha es pública para el sitio local y los perfiles visibles;
+los perfiles ocultos requieren sesión de administrador. Desactivar el monitoreo
+NXDN o configurar `listen_live_enabled: false` también desactiva su escucha.
+Usa HTTPS y revisa el registro de Ameriboard si el reflector no responde.
+
+El decodificador incluye mbelib bajo licencia ISC. Su autor advierte que AMBE
+puede estar sujeto a patentes; consulta los avisos incluidos en el paquete.
+
 ### Escucha en vivo de EchoLink
 
 Listen Live está habilitado por defecto cuando TLB está disponible.
@@ -213,7 +235,7 @@ puede establecer la protección, la escucha no se inicia y se registra el error.
 El paquete Debian no requiere ni instala `iptables` automáticamente y no cambia
 los repositorios del sistema.
 
-Para desactivarlo o cambiar el puerto, configura
+Para desactivar la escucha de EchoLink y NXDN o cambiar el puerto de EchoLink, configura
 `/etc/ameriboard/ameriboard.yaml`:
 
 ```yaml

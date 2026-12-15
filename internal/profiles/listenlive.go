@@ -6,6 +6,7 @@ package profiles
  */
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -36,6 +37,42 @@ func (h *Handler) localListenLiveStatus(c echo.Context) error {
 }
 
 func (h *Handler) profileListenLiveStatus(c echo.Context) error {
+	return h.profileLiveStatus(c, false)
+}
+
+func (h *Handler) localNXDNLiveStatus(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).NXDN
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.nxdnLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live NXDN no está disponible")
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, listenLiveStatus{Active: h.nxdnLive.Active()})
+}
+
+func (h *Handler) profileNXDNLiveStatus(c echo.Context) error {
+	return h.profileLiveStatus(c, true)
+}
+
+func livePath(nxdn bool) string {
+	if nxdn {
+		return "/api/nxdn-listen-live"
+	}
+	return "/api/listen-live"
+}
+
+func liveEnabled(options monitoring.Options, nxdn bool) bool {
+	if nxdn {
+		return options.NXDN
+	}
+	return options.EchoLink
+}
+
+func (h *Handler) profileLiveStatus(c echo.Context, nxdn bool) error {
 	profiles, err := h.store.list()
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
@@ -44,10 +81,10 @@ func (h *Handler) profileListenLiveStatus(c echo.Context) error {
 		if profile.ID != c.Param("id") || (!profile.Visible && !h.authenticated(c)) {
 			continue
 		}
-		if !monitoring.Resolve(profile.Monitoring).EchoLink {
+		if !liveEnabled(monitoring.Resolve(profile.Monitoring), nxdn) {
 			return echo.ErrNotFound
 		}
-		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+"/api/listen-live/status", nil)
+		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+livePath(nxdn)+"/status", nil)
 		if err != nil {
 			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
 		}
@@ -88,8 +125,30 @@ func (h *Handler) localListenLive(c echo.Context) error {
 	if h.listenLive == nil {
 		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live no está disponible; comprueba TLB y el registro de Ameriboard")
 	}
-	audio, stop, err := h.listenLive.Subscribe(c.Request().Context())
+	return serveLive(c, h.listenLive)
+}
+
+func (h *Handler) localNXDNLive(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).NXDN
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.nxdnLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live NXDN no está disponible")
+	}
+	return serveLive(c, h.nxdnLive)
+}
+
+type liveService interface {
+	Subscribe(context.Context) (<-chan []byte, func(), error)
+}
+
+func serveLive(c echo.Context, service liveService) error {
+	audio, stop, err := service.Subscribe(c.Request().Context())
 	if err != nil {
+		c.Logger().Errorf("Listen Live: %v", err)
 		return echo.NewHTTPError(http.StatusServiceUnavailable, "No se pudo iniciar Listen Live").SetInternal(err)
 	}
 	defer stop()
@@ -126,6 +185,14 @@ func (h *Handler) localListenLive(c echo.Context) error {
 }
 
 func (h *Handler) profileListenLive(c echo.Context) error {
+	return h.profileLive(c, false)
+}
+
+func (h *Handler) profileNXDNLive(c echo.Context) error {
+	return h.profileLive(c, true)
+}
+
+func (h *Handler) profileLive(c echo.Context, nxdn bool) error {
 	profiles, err := h.store.list()
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
@@ -134,10 +201,10 @@ func (h *Handler) profileListenLive(c echo.Context) error {
 		if profile.ID != c.Param("id") || (!profile.Visible && !h.authenticated(c)) {
 			continue
 		}
-		if !monitoring.Resolve(profile.Monitoring).EchoLink {
+		if !liveEnabled(monitoring.Resolve(profile.Monitoring), nxdn) {
 			return echo.ErrNotFound
 		}
-		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+"/api/listen-live", nil)
+		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, profile.URL+livePath(nxdn), nil)
 		if err != nil {
 			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
 		}
