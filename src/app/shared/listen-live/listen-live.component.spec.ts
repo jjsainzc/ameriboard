@@ -96,6 +96,47 @@ describe('ListenLiveComponent', () => {
     fixture.destroy();
   });
 
+  it('plays NXDN chunks contiguously despite variable arrival times', async () => {
+    let now = 0;
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const starts: number[] = [];
+    vi.stubGlobal('AudioContext', class {
+      get currentTime() { return now; }
+      destination = {};
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+      createBuffer(_channels: number, length: number, rate: number) {
+        return { duration: length / rate, copyToChannel: vi.fn() };
+      }
+      createBufferSource() { return { buffer: null, connect: vi.fn(), start: (time: number) => starts.push(time) }; }
+    });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/status')
+      ? Response.json({ active: false })
+      : new Response(new ReadableStream({ start(controller) { stream = controller; } }))));
+    const fixture = TestBed.createComponent(ListenLiveComponent);
+    fixture.componentRef.setInput('mode', 'nxdn');
+    fixture.detectChanges();
+    void fixture.componentInstance.start();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    for (const arrival of [0, 0.12, 0.14, 0.27, 0.31]) {
+      now = arrival;
+      stream.enqueue(new Uint8Array(1280));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    expect(starts).toHaveLength(5);
+    expect(starts[0]).toBeGreaterThan(0.12);
+    expect(starts[0]).toBeLessThan(0.5);
+    for (let i = 1; i < starts.length; i++) {
+      expect(starts[i]).toBeCloseTo(starts[i - 1] + 0.08, 6);
+    }
+    now = 3;
+    stream.enqueue(new Uint8Array(1280));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(starts[5]).toBeGreaterThan(now);
+    expect(starts[5]).toBeLessThan(now + 0.5);
+    fixture.destroy();
+  });
+
   it('explains when Listen Live is unavailable', async () => {
     vi.stubGlobal('AudioContext', class {
       resume() { return Promise.resolve(); }

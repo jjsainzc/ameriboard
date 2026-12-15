@@ -195,8 +195,14 @@ export class ListenLiveComponent {
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.connect(context.destination);
-        this.nextTime = Math.max(this.nextTime, context.currentTime + 0.05);
-        if (this.nextTime > context.currentTime + 2) this.nextTime = context.currentTime + 0.05;
+        if (this.mode() === 'nxdn') {
+          if (this.nextTime <= context.currentTime || this.nextTime > context.currentTime + 2) {
+            this.nextTime = context.currentTime + 0.25;
+          }
+        } else {
+          this.nextTime = Math.max(this.nextTime, context.currentTime + 0.05);
+          if (this.nextTime > context.currentTime + 2) this.nextTime = context.currentTime + 0.05;
+        }
         source.start(this.nextTime);
         this.nextTime += buffer.duration;
       }
