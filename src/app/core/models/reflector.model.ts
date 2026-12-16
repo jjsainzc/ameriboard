@@ -4,6 +4,7 @@ export interface YsfStation {
   gateway: string;
   since: string;
   lastActivity?: string;
+  lastCallsign?: string;
 }
 
 export interface YsfActivity {

@@ -128,6 +128,9 @@ func run() error {
 		ysfLive := reflectorlive.NewYSF(cfg.YSFReflectorConfig)
 		sites.SetYSFLive(ysfLive)
 		defer ysfLive.Close()
+		pysfLive := reflectorlive.NewPYSF(cfg.PYSFReflectorConfig, cfg.PYSFReflectorService)
+		sites.SetPYSFLive(pysfLive)
+		defer pysfLive.Close()
 		live, err := listenlive.New(cfg.ListenLivePort, cfg.EchoLinkCommand)
 		if err != nil {
 			log.Printf("Listen Live no disponible: %v", err)

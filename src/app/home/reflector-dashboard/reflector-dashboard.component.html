@@ -154,12 +154,14 @@
           <span class="count-pill">{{ d.ysfConnected.length }}</span>
         </div>
         <app-listen-live mode="ysf" [profileId]="selectedProfileId()" />
+        <p>Indicativo: última transmisión asociada al gateway; — si no hay datos.</p>
         <app-table-pagination placement="top" label="estaciones YSF conectadas" [pagination]="ysfConnectedPages" />
         <div class="table-responsive">
           <table>
             <thead>
               <tr>
                 <th scope="col">Indicativo</th>
+                <th scope="col">Gateway</th>
                 <th scope="col">IP</th>
                 <th scope="col">Tipo</th>
                 <th scope="col">Fecha de última actividad</th>
@@ -168,14 +170,15 @@
             <tbody>
               @for (st of ysfConnectedPages.rows(); track $index) {
                 <tr>
-                  <td data-label="Indicativo" class="callsign">{{ st.callsign }}</td>
+                  <td data-label="Indicativo" class="callsign">{{ st.lastCallsign || '—' }}</td>
+                  <td data-label="Gateway" class="callsign">{{ st.callsign }}</td>
                   <td data-label="IP" class="mono">{{ st.ip }}</td>
                   <td data-label="Tipo">{{ st.gateway }}</td>
                   <td data-label="Fecha de última actividad" class="mono">{{ st.lastActivity || st.since }}</td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="4" class="empty-msg">{{ ysfConnectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay estaciones conectadas' }}</td>
+                  <td colspan="5" class="empty-msg">{{ ysfConnectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay estaciones conectadas' }}</td>
                 </tr>
               }
             </tbody>
@@ -246,20 +249,23 @@
             <h2>{{ d.pysfReflector.name }}</h2>
             <span class="count-pill">{{ d.pysfReflector.connected.length }}</span>
           </div>
+          <app-listen-live mode="pysf" [profileId]="selectedProfileId()" />
+          <p>Indicativo: última transmisión asociada al gateway; — si no hay datos.</p>
           <app-table-pagination placement="top" label="estaciones pYSF conectadas" [pagination]="pysfConnectedPages" />
           <div class="table-responsive">
             <table>
-              <thead><tr><th scope="col">Indicativo</th><th scope="col">IP</th><th scope="col">Tipo</th><th scope="col">Fecha de última actividad</th></tr></thead>
+              <thead><tr><th scope="col">Indicativo</th><th scope="col">Gateway</th><th scope="col">IP</th><th scope="col">Tipo</th><th scope="col">Fecha de última actividad</th></tr></thead>
               <tbody>
                 @for (station of pysfConnectedPages.rows(); track $index) {
                   <tr>
-                    <td data-label="Indicativo" class="callsign">{{ station.callsign }}</td>
+                    <td data-label="Indicativo" class="callsign">{{ station.lastCallsign || '—' }}</td>
+                    <td data-label="Gateway" class="callsign">{{ station.callsign }}</td>
                     <td data-label="IP" class="mono">{{ station.ip }}</td>
                     <td data-label="Tipo">{{ station.gateway }}</td>
                     <td data-label="Fecha de última actividad" class="mono">{{ station.lastActivity || station.since }}</td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="4" class="empty-msg">{{ pysfConnectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay estaciones conectadas' }}</td></tr>
+                  <tr><td colspan="5" class="empty-msg">{{ pysfConnectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay estaciones conectadas' }}</td></tr>
                 }
               </tbody>
             </table>

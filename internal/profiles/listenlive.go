@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"ameriboard/internal/monitoring"
+	"ameriboard/internal/reflectorlive"
 
 	"github.com/labstack/echo/v4"
 )
@@ -29,6 +30,7 @@ const (
 	echoLive liveMode = "echo"
 	nxdnLive liveMode = "nxdn"
 	ysfLive  liveMode = "ysf"
+	pysfLive liveMode = "pysf"
 )
 
 func (h *Handler) localListenLiveStatus(c echo.Context) error {
@@ -68,21 +70,33 @@ func (h *Handler) profileNXDNLiveStatus(c echo.Context) error {
 }
 
 func (h *Handler) localYSFLiveStatus(c echo.Context) error {
+	return h.localYSFStatus(c, h.ysfLive, "YSF")
+}
+
+func (h *Handler) localPYSFLiveStatus(c echo.Context) error {
+	return h.localYSFStatus(c, h.pysfLive, "pYSF")
+}
+
+func (h *Handler) localYSFStatus(c echo.Context, service *reflectorlive.Service, label string) error {
 	h.mu.Lock()
 	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
 	h.mu.Unlock()
 	if !enabled {
 		return echo.ErrNotFound
 	}
-	if h.ysfLive == nil {
-		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live YSF no está disponible")
+	if service == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live "+label+" no está disponible")
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.JSON(http.StatusOK, listenLiveStatus{Active: h.ysfLive.Active(), UnsupportedMode: h.ysfLive.UnsupportedMode()})
+	return c.JSON(http.StatusOK, listenLiveStatus{Active: service.Active(), UnsupportedMode: service.UnsupportedMode()})
 }
 
 func (h *Handler) profileYSFLiveStatus(c echo.Context) error {
 	return h.profileLiveStatus(c, ysfLive)
+}
+
+func (h *Handler) profilePYSFLiveStatus(c echo.Context) error {
+	return h.profileLiveStatus(c, pysfLive)
 }
 
 func livePath(mode liveMode) string {
@@ -91,6 +105,8 @@ func livePath(mode liveMode) string {
 		return "/api/nxdn-listen-live"
 	case ysfLive:
 		return "/api/ysf-listen-live"
+	case pysfLive:
+		return "/api/pysf-listen-live"
 	default:
 		return "/api/listen-live"
 	}
@@ -100,7 +116,7 @@ func liveEnabled(options monitoring.Options, mode liveMode) bool {
 	switch mode {
 	case nxdnLive:
 		return options.NXDN
-	case ysfLive:
+	case ysfLive, pysfLive:
 		return options.YSF
 	default:
 		return options.EchoLink
@@ -178,16 +194,24 @@ func (h *Handler) localNXDNLive(c echo.Context) error {
 }
 
 func (h *Handler) localYSFLive(c echo.Context) error {
+	return h.localYSFStream(c, h.ysfLive, "YSF")
+}
+
+func (h *Handler) localPYSFLive(c echo.Context) error {
+	return h.localYSFStream(c, h.pysfLive, "pYSF")
+}
+
+func (h *Handler) localYSFStream(c echo.Context, service *reflectorlive.Service, label string) error {
 	h.mu.Lock()
 	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
 	h.mu.Unlock()
 	if !enabled {
 		return echo.ErrNotFound
 	}
-	if h.ysfLive == nil {
-		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live YSF no está disponible")
+	if service == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live "+label+" no está disponible")
 	}
-	return serveLive(c, h.ysfLive)
+	return serveLive(c, service)
 }
 
 type liveService interface {
@@ -243,6 +267,10 @@ func (h *Handler) profileNXDNLive(c echo.Context) error {
 
 func (h *Handler) profileYSFLive(c echo.Context) error {
 	return h.profileLive(c, ysfLive)
+}
+
+func (h *Handler) profilePYSFLive(c echo.Context) error {
+	return h.profileLive(c, pysfLive)
 }
 
 func (h *Handler) profileLive(c echo.Context, mode liveMode) error {

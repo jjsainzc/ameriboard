@@ -142,6 +142,9 @@ ruta de logs.
 Las secciones del reflector C++ y de pYSF son independientes. Una sola tarjeta
 «CONECTADOS YSF AHORA» suma las conexiones de los reflectores activos y se oculta
 si ninguno está activo.
+En sus tablas de conectados, «Gateway» identifica la conexión y «Indicativo»
+muestra el origen de la última transmisión asociada en los registros recientes.
+Si no hay una asociación inequívoca, el indicativo se muestra como `—`.
 El C++ requiere un proceso `YSFReflector` activo y logs legibles; pYSF requiere
 que el servicio configurado esté activo y su proceso principal ejecute el programa
 Python del reflector. Se reconoce también el arranque directo mediante su
@@ -203,15 +206,15 @@ para que permanezcan disponibles tras reiniciar. No modifica el historial.
 Depende de Internet y registra y muestra los fallos de consulta o guardado;
 está limitado a tres segundos y a 30 resultados.
 
-### Escucha en vivo de YSF C++
+### Escucha en vivo de YSF C++ y pYSF
 
-El botón **Escuchar en vivo** de la tarjeta YSF C++ reproduce las llamadas
+El botón **Escuchar en vivo** de cada tarjeta YSF C++ o pYSF reproduce las llamadas
 DN (V/D modo 2) del reflector. Los modos de voz distintos de DN, como VW, no
-se decodifican y muestran un aviso mientras se escucha. Esta función no está
-implementada para el reflector Python. La escucha YSF es experimental y
-requiere validación con transmisiones reales en el sistema de destino.
+se decodifican y muestran un aviso mientras se escucha. La escucha pYSF es
+experimental y requiere validación con transmisiones reales.
 
-Ameriboard lee el puerto de `[Network]` en `ysf_reflector_config` y crea
+Ameriboard lee el puerto de `[Network]` en `ysf_reflector_config` para C++ o en
+el INI del servicio pYSF (con respaldo en `pysf_reflector_config`) para Python, y crea
 una conexión temporal de solo recepción por loopback. Los oyentes del mismo
 servidor comparten la conexión, que se cierra al desconectarse el último.
 Puede aparecer en el reflector como `AMBY…`. No necesita DVSwitch, FFmpeg

@@ -286,7 +286,7 @@ describe('ReflectorDashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('[aria-labelledby="echolink-title"] td[data-label="Nodo"]').textContent.trim()).toBe('12345');
     expect(fixture.nativeElement.querySelector('[aria-labelledby="echolink-history-title"] td[data-label="Nodo"]').textContent.trim()).toBe('67890');
     expect(Array.from(tables[0].querySelectorAll('thead th'), th => th.textContent?.trim()))
-      .toEqual(['Indicativo', 'IP', 'Tipo', 'Fecha de última actividad']);
+      .toEqual(['Indicativo', 'Gateway', 'IP', 'Tipo', 'Fecha de última actividad']);
     expect(Array.from(tables[1].querySelectorAll('thead th'), th => th.textContent?.trim()))
       .toEqual(['Hace', 'Indicativo', 'Destino', 'Gateway', 'Duración', 'Pérdida']);
     const nxdnSection = fixture.nativeElement.querySelector('.nxdn-section') as HTMLDetailsElement;
@@ -471,6 +471,13 @@ describe('ReflectorDashboardComponent', () => {
     expect(stations[2].callsign).toBe('HC1LNM');
     expect(fixture.componentInstance.pysfConnectedPages.rows()[0].callsign).toBe('WB4TWQ-DVS');
     expect(fixture.componentInstance.nxdnConnectedPages.rows()[0].callsign).toBe('WB4TWQ-DVS');
+    for (const selector of ['.ysf-section', '.pysf-section']) {
+      const rows = fixture.nativeElement.querySelectorAll(`${selector} table:first-of-type tbody tr`) as NodeListOf<HTMLTableRowElement>;
+      expect(rows[0].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('HC1LNM');
+      expect(rows[0].querySelector('[data-label="Gateway"]')?.textContent?.trim()).toBe('WB4TWQ-DVS');
+      expect(rows[1].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('—');
+      expect(rows[2].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('—');
+    }
     fixture.destroy();
     http.verify();
   });
@@ -491,7 +498,8 @@ describe('ReflectorDashboardComponent', () => {
       ysfConnectedList: [
         { callsign: 'TEST1', ip: '192.0.2.1', type: 'Gateway', since: '10:00' },
         { callsign: 'TEST1', ip: '192.0.2.2', type: 'Gateway', since: '10:00' }
-      ]
+      ],
+      ysfLastTx: [{ callsign: 'ORIGIN', gateway: 'TEST1', duration: '1s', ago: 'hace 5s', target: 'ALL' }]
     });
     fixture.detectChanges();
     const table = fixture.nativeElement.querySelector('table') as HTMLTableElement;
@@ -499,6 +507,9 @@ describe('ReflectorDashboardComponent', () => {
     expect(table.textContent).toContain('192.0.2.1');
     expect(table.textContent).toContain('192.0.2.2');
     expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    for (const cell of table.querySelectorAll('[data-label="Indicativo"]')) {
+      expect(cell.textContent?.trim()).toBe('—');
+    }
     fixture.destroy();
     http.verify();
   });

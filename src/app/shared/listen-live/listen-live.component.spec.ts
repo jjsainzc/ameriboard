@@ -170,6 +170,39 @@ describe('ListenLiveComponent', () => {
     ysf.destroy();
   });
 
+  it('switches from YSF to the independent pYSF stream', async () => {
+    vi.stubGlobal('AudioContext', class {
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+    });
+    const calls: { url: string; signal: AbortSignal }[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, options: { signal: AbortSignal }) => {
+      calls.push({ url, signal: options.signal });
+      if (url.endsWith('/status')) return Promise.resolve(Response.json({ active: true, unsupportedMode: true }));
+      return new Promise<Response>(() => {});
+    }));
+    const ysf = TestBed.createComponent(ListenLiveComponent);
+    ysf.componentRef.setInput('mode', 'ysf');
+    const pysf = TestBed.createComponent(ListenLiveComponent);
+    pysf.componentRef.setInput('mode', 'pysf');
+    pysf.componentRef.setInput('profileId', 'remote');
+    ysf.detectChanges();
+    pysf.detectChanges();
+    void ysf.componentInstance.start();
+    await Promise.resolve();
+    const oldRequest = calls.find(call => call.url.endsWith('/api/ysf-listen-live'));
+    void pysf.componentInstance.start();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    pysf.detectChanges();
+    expect(oldRequest?.signal.aborted).toBe(true);
+    expect(ysf.componentInstance.active()).toBe(false);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/pysf-listen-live'))).toBe(true);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/pysf-listen-live/status'))).toBe(true);
+    expect(pysf.nativeElement.textContent).toContain('solo se escucha DN (VD2)');
+    ysf.destroy();
+    pysf.destroy();
+  });
+
   it('explains when Listen Live is unavailable', async () => {
     vi.stubGlobal('AudioContext', class {
       resume() { return Promise.resolve(); }

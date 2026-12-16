@@ -685,6 +685,10 @@ func ReadYSFPort(path string) (string, error) {
 	case "/etc/YSFReflector.ini":
 		alternate = "/etc/YSFreflector.ini"
 	}
+	return readYSFPort(path, alternate)
+}
+
+func readYSFPort(path, alternate string) (string, error) {
 	file, err := openYSFReflectorConfig(path, alternate)
 	if err != nil {
 		return "", fmt.Errorf("abrir configuración YSF: %w", err)
@@ -998,16 +1002,25 @@ func readPYSFReflectorUnitIni(unitPath string) string {
 	return ""
 }
 
+func pysfReflectorINIPath(unitPath, configPath string) string {
+	if path := readPYSFReflectorUnitIni(unitPath); path != "" {
+		return path
+	}
+	if configPath != "" {
+		return configPath
+	}
+	return "/opt/pysfreflector/pysfreflector.ini"
+}
+
+func ReadPYSFPort(configPath, serviceName string) (string, error) {
+	path := pysfReflectorINIPath(findPYSFReflectorUnit(serviceName), configPath)
+	return readYSFPort(path, "")
+}
+
 func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now time.Time, processRoot string) PYSFReflectorData {
 	result := PYSFReflectorData{}
 	unitPath := findPYSFReflectorUnit(cfg.PYSFReflectorService)
-	iniPath := readPYSFReflectorUnitIni(unitPath)
-	if iniPath == "" {
-		iniPath = cfg.PYSFReflectorConfig
-	}
-	if iniPath == "" {
-		iniPath = "/opt/pysfreflector/pysfreflector.ini"
-	}
+	iniPath := pysfReflectorINIPath(unitPath, cfg.PYSFReflectorConfig)
 	ini := readPYSFReflectorINI(iniPath)
 	active, err := isPYSFReflectorActive(parent, cfg.PYSFReflectorService, processRoot)
 	if err != nil {

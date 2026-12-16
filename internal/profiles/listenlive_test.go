@@ -11,9 +11,33 @@ import (
 
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
+	"ameriboard/internal/reflectorlive"
 
 	"github.com/labstack/echo/v4"
 )
+
+func TestLocalPYSFLiveStatusIsIndependent(t *testing.T) {
+	h := NewHandler(NewStore(t.TempDir()))
+	h.SetYSFLive(reflectorlive.NewYSF("unused"))
+	e := echo.New()
+	h.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(200) })
+	check := func(path string, want int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != want {
+			t.Fatalf("%s returned %d, want %d", path, rec.Code, want)
+		}
+	}
+	check("/api/ysf-listen-live/status", http.StatusOK)
+	check("/api/pysf-listen-live/status", http.StatusServiceUnavailable)
+	check("/api/pysf-listen-live", http.StatusServiceUnavailable)
+	h.SetPYSFLive(reflectorlive.NewPYSF("unused", "unused"))
+	check("/api/pysf-listen-live/status", http.StatusOK)
+	h.mainSettings.Monitoring = &monitoring.Options{NXDN: true}
+	check("/api/pysf-listen-live/status", http.StatusNotFound)
+	check("/api/pysf-listen-live", http.StatusNotFound)
+}
 
 func TestListenLiveStatus(t *testing.T) {
 	store := NewStore(t.TempDir())
@@ -192,6 +216,56 @@ func TestNXDNLiveProfileVisibilityAndProxy(t *testing.T) {
 		e.ServeHTTP(rec, httptest.NewRequest("GET", "/api/profiles/"+visible.ID+"/nxdn-listen-live"+suffix, nil))
 		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 			t.Fatalf("NXDN proxy %s: %d %q", suffix, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestPYSFLiveProfileVisibilityAndProxy(t *testing.T) {
+	store := NewStore(t.TempDir())
+	hidden, err := store.save(Profile{Name: "Privado", URL: "https://remote.example/ameriboard", Password: "test-password"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled, err := store.save(Profile{Name: "Sin YSF", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true, Monitoring: &monitoring.Options{NXDN: true}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := store.save(Profile{Name: "Público", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(store)
+	requests := 0
+	h.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if !strings.HasPrefix(r.URL.String(), "https://remote.example/ameriboard/api/pysf-listen-live") {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		body := "pcm"
+		if strings.HasSuffix(r.URL.Path, "/status") {
+			body = `{"active":true,"unsupportedMode":true}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})
+	e := echo.New()
+	h.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(200) })
+	for _, profile := range []Profile{hidden, disabled} {
+		for _, suffix := range []string{"", "/status"} {
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest("GET", "/api/profiles/"+profile.ID+"/pysf-listen-live"+suffix, nil))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("restricted pYSF request returned %d", rec.Code)
+			}
+		}
+	}
+	if requests != 0 {
+		t.Fatal("restricted profiles contacted remote")
+	}
+	for suffix, want := range map[string]string{"": "pcm", "/status": `{"active":true,"unsupportedMode":true}`} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest("GET", "/api/profiles/"+visible.ID+"/pysf-listen-live"+suffix, nil))
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+			t.Fatalf("pYSF proxy %s: %d %q", suffix, rec.Code, rec.Body.String())
 		}
 	}
 }

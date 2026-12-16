@@ -69,6 +69,15 @@ func TestYSFVoiceReferenceSilence(t *testing.T) {
 }
 
 func TestYSFReceiverSharedAudioAndUnsupportedMode(t *testing.T) {
+	testYSFReceiverSharedAudioAndUnsupportedMode(t, false)
+}
+
+func TestPYSFReceiverSharedAudioAndUnsupportedMode(t *testing.T) {
+	testYSFReceiverSharedAudioAndUnsupportedMode(t, true)
+}
+
+func testYSFReceiverSharedAudioAndUnsupportedMode(t *testing.T, pysf bool) {
+	t.Helper()
 	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +148,9 @@ func TestYSFReceiverSharedAudioAndUnsupportedMode(t *testing.T) {
 		}
 	}()
 	svc := NewYSF(config)
+	if pysf {
+		svc = NewPYSF(config, "ameriboard-test-pysf-no-such-service")
+	}
 	defer svc.Close()
 	first, stopFirst, err := svc.Subscribe(context.Background())
 	if err != nil {

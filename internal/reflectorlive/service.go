@@ -23,6 +23,8 @@ import (
 type Service struct {
 	configPath       string
 	ysf              bool
+	pysf             bool
+	pysfService      string
 	mu               sync.Mutex
 	current          *stream
 	unsupportedUntil time.Time
@@ -44,7 +46,14 @@ func New(configPath string) *Service { return &Service{configPath: configPath} }
 
 func NewYSF(configPath string) *Service { return &Service{configPath: configPath, ysf: true} }
 
+func NewPYSF(configPath, serviceName string) *Service {
+	return &Service{configPath: configPath, ysf: true, pysf: true, pysfService: serviceName}
+}
+
 func (s *Service) label() string {
+	if s.pysf {
+		return "pYSF"
+	}
 	if s.ysf {
 		return "YSF"
 	}
@@ -130,7 +139,9 @@ func (s *Service) Close() {
 
 func (s *Service) start(ctx context.Context) (_ *stream, err error) {
 	var tgText, portText string
-	if s.ysf {
+	if s.pysf {
+		portText, err = controllers.ReadPYSFPort(s.configPath, s.pysfService)
+	} else if s.ysf {
 		portText, err = controllers.ReadYSFPort(s.configPath)
 	} else {
 		tgText, portText, err = controllers.ReadNXDNConfig(s.configPath)
@@ -289,7 +300,7 @@ func (s *Service) run(current *stream) {
 				if header.dataType != 1 {
 					s.mu.Lock()
 					if time.Now().After(s.unsupportedUntil) {
-						log.Printf("Listen Live YSF: modo de voz no compatible (%d); solo DN/VD2", header.dataType)
+						log.Printf("Listen Live %s: modo de voz no compatible (%d); solo DN/VD2", s.label(), header.dataType)
 					}
 					s.unsupportedUntil = time.Now().Add(10 * time.Second)
 					s.mu.Unlock()

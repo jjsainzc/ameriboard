@@ -46,6 +46,7 @@ type Handler struct {
 	listenLive      *listenlive.Service
 	nxdnLive        *reflectorlive.Service
 	ysfLive         *reflectorlive.Service
+	pysfLive        *reflectorlive.Service
 }
 
 type EchoLinkAction struct {
@@ -168,6 +169,10 @@ func (h *Handler) SetYSFLive(service *reflectorlive.Service) {
 	h.ysfLive = service
 }
 
+func (h *Handler) SetPYSFLive(service *reflectorlive.Service) {
+	h.pysfLive = service
+}
+
 func publicDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -207,6 +212,10 @@ func (h *Handler) Register(group *echo.Group, basePath string, status echo.Handl
 	group.GET("/api/ysf-listen-live/status", h.localYSFLiveStatus)
 	group.GET("/api/profiles/:id/ysf-listen-live", h.profileYSFLive)
 	group.GET("/api/profiles/:id/ysf-listen-live/status", h.profileYSFLiveStatus)
+	group.GET("/api/pysf-listen-live", h.localPYSFLive)
+	group.GET("/api/pysf-listen-live/status", h.localPYSFLiveStatus)
+	group.GET("/api/profiles/:id/pysf-listen-live", h.profilePYSFLive)
+	group.GET("/api/profiles/:id/pysf-listen-live/status", h.profilePYSFLiveStatus)
 	group.POST("/api/admin/login", h.loginAdmin)
 	group.GET("/api/admin/setup", h.setupStatus)
 	group.POST("/api/admin/setup", h.setupAdmin)

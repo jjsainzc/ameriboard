@@ -237,6 +237,15 @@ func TestPYSFReflectorINIAndUnitPaths(t *testing.T) {
 	if got := readPYSFReflectorUnitIni(unitPath); got != iniPath {
 		t.Fatalf("pYSF INI from unit = %q, want %q", got, iniPath)
 	}
+	if got := pysfReflectorINIPath(unitPath, "/other.ini"); got != iniPath {
+		t.Fatalf("unit INI precedence: got %q", got)
+	}
+	if got := pysfReflectorINIPath("", iniPath); got != iniPath {
+		t.Fatalf("configured INI fallback: got %q", got)
+	}
+	if port, err := ReadPYSFPort(iniPath, "ameriboard-test-pysf-no-such-service"); err != nil || port != "42001" {
+		t.Fatalf("pYSF port = %q, error = %v", port, err)
+	}
 	if m := pysfDataStartRe.FindStringSubmatch("M: 2024-08-16 21:16:54.636 <1077555> Received data from HC1LNM to ALL at HC1LNM-DVS"); len(m) != 6 ||
 		m[2] != "1077555" || m[3] != "HC1LNM" || m[5] != "HC1LNM-DVS" {
 		t.Fatalf("pYSF traffic line was not parsed: %v", m)

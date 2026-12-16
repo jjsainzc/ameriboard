@@ -147,7 +147,25 @@ export class ReflectorDashboardComponent implements OnInit {
 
   private sortStationsByActivity(stations: YsfStation[], activities: YsfActivity[]): YsfStation[] {
     const normalize = (value: string): string => value.trim().toUpperCase();
-    const ordered = stations.map(station => {
+    const lastCallsigns = new Map<number, string>();
+    for (const activity of activities) {
+      const gateway = normalize(activity.gateway);
+      const source = normalize(activity.callsign);
+      const candidates = stations.map((station, index) => {
+        const callsign = normalize(station.callsign);
+        const priority = gateway && gateway !== '—'
+          ? callsign === `${gateway}-DVS` ? 0 : callsign === gateway ? 1 : -1
+          : callsign === source ? 2 : -1;
+        return { index, priority };
+      }).filter(candidate => candidate.priority >= 0);
+      if (!candidates.length) continue;
+      const best = Math.min(...candidates.map(candidate => candidate.priority));
+      const matches = candidates.filter(candidate => candidate.priority === best);
+      if (matches.length === 1 && !lastCallsigns.has(matches[0].index)) {
+        lastCallsigns.set(matches[0].index, activity.callsign);
+      }
+    }
+    const ordered = stations.map((station, stationIndex) => {
       const callsign = normalize(station.callsign);
       let activityIndex = -1;
       let activityPriority = Number.MAX_SAFE_INTEGER;
@@ -173,6 +191,7 @@ export class ReflectorDashboardComponent implements OnInit {
       return {
         station: {
           ...station,
+          lastCallsign: lastCallsigns.get(stationIndex),
           lastActivity: activity?.rxTime || station.lastActivity || station.since
         },
         callsign,
