@@ -1,11 +1,24 @@
 # Ameriboard
 
-> **NOTA**: Si hay alguna referencia al file que se Makefile, este fue retirado del codigo porque no es necesario para hacer compilaciones locales. 
-> esta es una primera version Beta funcional:
-> [Click aqui para ver dashboards digitales/echolink de HC1LNM](https://jjsc.ddns.net/ameriboard/)
+> Versión beta funcional: [ver los dashboards digitales y EchoLink de HC1LNM](https://jjsc.ddns.net/ameriboard/).
 
 Aplicación Angular servida por Go como un único binario, sin archivos web externos
 en tiempo de ejecución.
+
+## Índice
+
+- [Instalación](#instalación)
+  - [Actualizar en Debian 10](#actualizar-en-debian-10)
+- [Desarrollo y compilación](#desarrollo-y-compilación)
+- [Configuración](#configuración)
+  - [Escucha en vivo de DVSwitch](#escucha-en-vivo-de-dvswitch)
+  - [Escucha en vivo de YSF C++ y pYSF](#escucha-en-vivo-de-ysf-c-y-pysf)
+  - [Escucha en vivo de NXDN](#escucha-en-vivo-de-nxdn)
+  - [Escucha en vivo de EchoLink](#escucha-en-vivo-de-echolink)
+- [Sitios remotos y perfiles](#sitios-remotos-y-perfiles)
+- [Instalación como servicio](#instalación-como-servicio)
+  - [Proxy inverso](#proxy-inverso)
+- [Distribución](#distribución)
 
 Una práctica muy recomendada es poner en un mismo server estos tres softwares, reflectores, dvswitch y echolink, ejemplo: YSF y NXDN fuentes en [DVReflectors](https://github.com/nostar/DVReflectors), Echolink/IRLP [TheLinkBox](https://github.com/skiphansen/thelinkbox), [DVSwitch](https://github.com/dvswitch) de modo que se pueda optimizar el funcionamiento de los mismos, la opción de hacer puentes en DVSwitch para las diferentes modalidades consistes en crear directorios de MMDVM_BRIDGE con sufijos que los identifiquen y configurar los puentes de las stanzas deseadas invirtiendo los puertos tx y rx. 
 ```
@@ -39,13 +52,43 @@ sudo apt update
 sudo apt install ameriboard
 ```
 
-Para Debian 10 que ya no existe soporte, se puede usar este comando solo para actualizar la aplicación.
-```
-sudo apt install --only-upgrade ameriboard
-```
-
 > **NOTA:** Si lo va a usar en Raspberries o Thin Clients (ej. Dell Wyse), recomiendo use la instalación previamente descrita.
 > Si usted es desarrollador con conocimientos de Node.js/Angular/Go Language entonces este repositorio le puede servir.
+
+### Actualizar en Debian 10
+
+Debian 10 ya no recibe soporte general de seguridad. Para actualizar los índices
+de Amerinet y después actualizar una instalación existente de Ameriboard:
+
+```bash
+sudo bash <<'EOF'
+set -euo pipefail
+
+key_source=$(mktemp)
+key_binary=$(mktemp)
+trap 'rm -f -- "$key_source" "$key_binary"' EXIT
+curl -fsSL https://raw.githubusercontent.com/jjsainzc/repo-deb/main/hc1lnm.gpg -o "$key_source"
+gpg --dearmor --yes -o "$key_binary" "$key_source"
+install -m 0644 "$key_binary" /usr/share/keyrings/hc1lnm-archive-keyring.gpg
+
+sed -i 's|^deb .*jjsainzc\.github\.io/repo-deb|# &|' /etc/apt/sources.list
+find /etc/apt/sources.list.d -maxdepth 1 -type f -name '*.list' \
+  -exec sed -i 's|^deb .*jjsainzc\.github\.io/repo-deb|# &|' {} +
+echo "deb [signed-by=/usr/share/keyrings/hc1lnm-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://jjsainzc.github.io/repo-deb/ ./" \
+  > /etc/apt/sources.list.d/amerinet.list
+
+apt-get update -o Dir::Etc::sourcelist="/etc/apt/sources.list.d/amerinet.list" \
+  -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+apt-get install --only-upgrade -y ameriboard
+EOF
+```
+
+El procedimiento comenta las entradas antiguas de este repositorio en
+`sources.list` y los archivos `.list`, y reemplaza `amerinet.list`. Revisa
+manualmente cualquier entrada antigua en formato `.sources`. La opción
+`--only-upgrade` no instala Ameriboard si aún no está instalado. La instalación
+puede utilizar los índices previamente disponibles de otros repositorios para
+resolver dependencias.
 
 ## Desarrollo y compilación
 
@@ -520,41 +563,12 @@ recargar el proxy. La configuración automática requiere
 `base_path: /ameriboard`. La regla `/ameriboard/ws` está reservada para un
 WebSocket futuro; Ameriboard todavía no implementa ese endpoint.
 
-## Distribución 
-
-> **NOTA**: El Makefile fue retirado del repositorio, entonces esta sección no es relevante, se deja por informacón solamente
+## Distribución
 
 Con GoReleaser v2, Go, Node.js y npm instalados, `goreleaser release --snapshot
 --clean` genera paquetes `.deb`, archivos `.tar.gz` y `checksums.txt` para
 Linux amd64 y arm64 en `dist/`. GoReleaser instala las dependencias bloqueadas
 de npm y recompila Angular antes de generar los binarios.
-
-Para publicar tanto la versión de GitHub como los paquetes en el mismo repositorio
-Debian de Amerimon:
-
-```bash
-make dist                     # siguiente patch; sin tags comienza en v1.0.1
-make dist VERSION=v1.2.0      # versión explícita
-make dist REPO_DIR=/ruta/repo # repositorio Debian alternativo
-```
-
-El árbol de Ameriboard debe estar limpio y se necesitan permisos y credenciales
-para publicar en ambos repositorios, además de GoReleaser configurado para GitHub.
-El directorio Debian debe ser un repositorio Git con `update-repo.sh` y disponer
-de los permisos y la clave necesarios para firmar sus índices; debe estar en
-la rama `main` sin cambios preparados ni cambios pendientes en los índices o
-paquetes de Ameriboard. El proceso publica
-la rama y el tag, genera la versión, copia los paquetes, conserva las tres
-versiones más recientes **por arquitectura de Ameriboard**, regenera y firma los
-índices, y publica el commit en `origin/main`. No elimina paquetes de Amerimon
-ni de otros proyectos. La publicación también incluye los cambios pendientes en
-el `README.md` del repositorio Debian; revíselos antes de ejecutar `make dist`.
-La publicación puede fallar después de crear el tag;
-revise el estado de ambos repositorios antes de reintentar cada paso.
-
-`make` muestra la ayuda sin publicar. Los pasos `release`, `copy-repo`,
-`clean-repo`, `index-repo` y `push-repo` también pueden ejecutarse por separado;
-`clean-repo` elimina paquetes antiguos y regenera los índices.
 
 Tras configurar el repositorio Debian en el equipo de destino, instale con
 `sudo apt install ameriboard`. El paquete conserva el YAML y el archivo de
