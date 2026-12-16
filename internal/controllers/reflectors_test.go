@@ -252,6 +252,19 @@ func TestPYSFReflectorINIAndUnitPaths(t *testing.T) {
 	}
 }
 
+func TestUniqueGatewayActivity(t *testing.T) {
+	entries := []TXEntry{
+		{Callsign: "HC1LNM", Gateway: "WB4TWQ", Ago: "newest"},
+		{Callsign: "WT2D", Gateway: "WB4TWQ"},
+		{Callsign: "HC1LNM", Gateway: "OTHER"},
+		{Callsign: "hc1lnm", Gateway: "wb4twq", Ago: "older"},
+	}
+	got := uniqueGatewayActivity(entries)
+	if len(got) != 3 || got[0].Ago != "newest" || got[1].Callsign != "WT2D" || got[2].Gateway != "OTHER" {
+		t.Fatalf("unexpected gateway activity: %+v", got)
+	}
+}
+
 func TestPYSFReflectorLogsUseLatestTransmission(t *testing.T) {
 	dir := t.TempDir()
 	logs := []struct {
@@ -263,6 +276,8 @@ M: 2026-11-23 17:00:00.001 HC1LNM : 192.0.2.1:42000 1/60
 M: 2026-11-23 17:00:00.001 WB4LA : 192.0.2.2:42000 1/60
 M: 2026-11-23 17:00:01.000 <1> Received data from HC1LNM to ALL at HC1LNM
 M: 2026-11-23 17:00:05.000 <1> Received end of transmission
+M: 2026-11-23 17:00:10.000 <6> Received data from HC1LNM to ALL at WB4LA
+M: 2026-11-23 17:00:15.000 <6> Received end of transmission
 M: 2026-11-23 17:01:00.000 <2> Received data from WB4LA to *****EB2qn at WB4LA
 M: 2026-11-23 17:01:05.000 <2> Received end of transmission
 M: 2026-11-23 17:02:00.000 <3> Received data from HC1LNM to ALL at HC1LNM
@@ -282,11 +297,15 @@ M: 2026-11-23 16:00:05.000 <5> Received end of transmission
 		}
 		paths = append(paths, path)
 	}
-	connected, heard := readPYSFReflectorLogs(paths, time.Date(2026, 11, 23, 18, 0, 0, 0, time.UTC))
+	connected, heard, pairs := readPYSFReflectorLogs(paths, time.Date(2026, 11, 23, 18, 0, 0, 0, time.UTC))
 	if len(heard) != 2 || heard[0].Callsign != "WB4LA" || heard[0].Target != "*****EB2qn" ||
 		heard[0].RxTime != "23/11/2026 17:03:05" || heard[1].Callsign != "HC1LNM" ||
 		heard[1].RxTime != "23/11/2026 17:02:05" {
 		t.Fatalf("unexpected pYSF last heard: %+v", heard)
+	}
+	if len(pairs) != 3 || pairs[2].Callsign != "HC1LNM" || pairs[2].Gateway != "WB4LA" ||
+		pairs[2].RxTime != "23/11/2026 17:00:15" {
+		t.Fatalf("unexpected pYSF gateway activity: %+v", pairs)
 	}
 	if len(connected) != 2 || connected[0].LastActivity != "23/11/2026 17:02:05" ||
 		connected[1].LastActivity != "23/11/2026 17:03:05" {
@@ -314,7 +333,7 @@ M: 2026-12-02 00:00:58.890 No repeaters/gateways muted
 	if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	connected, heard := readPYSFReflectorLogs([]string{path}, time.Date(2026, 12, 2, 0, 2, 0, 0, time.UTC))
+	connected, heard, _ := readPYSFReflectorLogs([]string{path}, time.Date(2026, 12, 2, 0, 2, 0, 0, time.UTC))
 	if len(heard) != 2 || heard[0].Callsign != "WB4LA" || heard[0].RxTime != "01/12/2026 23:54:21" ||
 		heard[1].Callsign != "HC1LNM" || heard[1].RxTime != "01/12/2026 23:54:06" {
 		t.Fatalf("unexpected pYSF last heard: %+v", heard)
@@ -339,7 +358,7 @@ M: 2026-12-02 00:00:01.000 <2222222> Network watchdog has expired coords: 999.00
 			t.Fatal(err)
 		}
 	}
-	_, heard := readPYSFReflectorLogs(paths, time.Date(2026, 12, 2, 0, 1, 0, 0, time.UTC))
+	_, heard, _ := readPYSFReflectorLogs(paths, time.Date(2026, 12, 2, 0, 1, 0, 0, time.UTC))
 	if len(heard) != 2 || heard[0].Callsign != "TEST2" || heard[0].Duration != "6s" ||
 		heard[1].Callsign != "TEST1" || heard[1].Duration != "10s" {
 		t.Fatalf("unexpected pYSF concurrent transmissions: %+v", heard)

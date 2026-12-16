@@ -27,6 +27,15 @@ function stationType(type: string, ip: string): string {
     address === '::1' || address.startsWith('[::1]:') ? 'Puente' : 'Estación';
 }
 
+type BackendYSFActivity = { callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string };
+
+function mapYSFActivity(tx: BackendYSFActivity): YsfActivity {
+  return {
+    time: tx.ago, rxTime: tx.rxTime, callsign: tx.callsign.toUpperCase(),
+    target: tx.target || '—', gateway: tx.gateway || '—', duration: tx.duration, loss: '—'
+  };
+}
+
 /** Forma devuelta por DashboardStatusResponse. */
 interface BackendStatusRaw {
   header: {
@@ -63,8 +72,10 @@ interface BackendStatusRaw {
     port?: string;
     connected?: Array<{ callsign: string; ip: string; type: string; since: string; lastActivity?: string }> | null;
     lastHeard?: Array<{ callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string }> | null;
+    gatewayActivity?: BackendYSFActivity[] | null;
   } | null;
   ysfLastTx?: Array<{ callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string }> | null;
+  ysfGatewayActivity?: BackendYSFActivity[] | null;
   dmrLastTx?: Array<{ callsign: string; duration: string; ago: string; dmrId?: string; talkgroup?: string }> | null;
   dvSwitchLastTx?: Array<{
     rxTime: string; mode: string; callsign: string; name: string; target: string;
@@ -194,15 +205,8 @@ export class ReflectorService {
       lastActivity: item.lastActivity
     }));
 
-    const ysfLastHeard: YsfActivity[] = this.uniqueLastHeard(raw.ysfLastTx ?? []).map((tx) => ({
-      time: tx.ago,
-      rxTime: tx.rxTime,
-      callsign: tx.callsign.toUpperCase(),
-      target: tx.target || '—',
-      gateway: tx.gateway || '—',
-      duration: tx.duration,
-      loss: '—'
-    }));
+    const ysfLastHeard = this.uniqueLastHeard(raw.ysfLastTx ?? []).map(mapYSFActivity);
+    const ysfGatewayActivity = (raw.ysfGatewayActivity ?? raw.ysfLastTx ?? []).map(mapYSFActivity);
 
     const dmrLastHeard: DmrActivity[] = this.uniqueLastHeard(raw.dmrLastTx ?? []).map((tx) => ({
       time: tx.ago,
@@ -261,15 +265,8 @@ export class ReflectorService {
           since: station.since,
           lastActivity: station.lastActivity
         })),
-        lastHeard: this.uniqueLastHeard(raw.pysfReflector?.lastHeard ?? []).map(tx => ({
-          time: tx.ago,
-          rxTime: tx.rxTime,
-          callsign: tx.callsign.toUpperCase(),
-          target: tx.target || '—',
-          gateway: tx.gateway || '—',
-          duration: tx.duration,
-          loss: '—'
-        }))
+        lastHeard: this.uniqueLastHeard(raw.pysfReflector?.lastHeard ?? []).map(mapYSFActivity),
+        gatewayActivity: (raw.pysfReflector?.gatewayActivity ?? raw.pysfReflector?.lastHeard ?? []).map(mapYSFActivity)
       },
       nxdnReflector: {
         available: raw.nxdnReflector?.available === true,
@@ -304,6 +301,7 @@ export class ReflectorService {
       dvSwitchBridges: raw.dvSwitchBridges ?? [],
       ysfConnected,
       ysfLastHeard,
+      ysfGatewayActivity,
       dmrLastHeard,
       dvSwitchLastHeard,
       echolinkConnected,

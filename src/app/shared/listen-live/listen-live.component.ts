@@ -83,7 +83,7 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
 export class ListenLiveComponent {
   private static playing?: ListenLiveComponent;
   readonly profileId = input('');
-  readonly mode = input<'echolink' | 'nxdn' | 'ysf' | 'pysf'>('echolink');
+  readonly mode = input<'echolink' | 'nxdn' | 'ysf' | 'pysf' | 'dvswitch'>('echolink');
   readonly active = signal(false);
   readonly level = signal(-60);
   readonly levelZone = computed(() => this.level() < -33 ? 'low' : this.level() <= -14 ? 'good' : 'high');

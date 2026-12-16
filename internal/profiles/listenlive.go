@@ -27,10 +27,11 @@ type listenLiveStatus struct {
 type liveMode string
 
 const (
-	echoLive liveMode = "echo"
-	nxdnLive liveMode = "nxdn"
-	ysfLive  liveMode = "ysf"
-	pysfLive liveMode = "pysf"
+	echoLive     liveMode = "echo"
+	nxdnLive     liveMode = "nxdn"
+	ysfLive      liveMode = "ysf"
+	pysfLive     liveMode = "pysf"
+	dvSwitchLive liveMode = "dvswitch"
 )
 
 func (h *Handler) localListenLiveStatus(c echo.Context) error {
@@ -99,6 +100,24 @@ func (h *Handler) profilePYSFLiveStatus(c echo.Context) error {
 	return h.profileLiveStatus(c, pysfLive)
 }
 
+func (h *Handler) localDVSwitchLiveStatus(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).DVSwitch
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.dvSwitchLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live DVSwitch no está disponible")
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, listenLiveStatus{Active: h.dvSwitchLive.Active()})
+}
+
+func (h *Handler) profileDVSwitchLiveStatus(c echo.Context) error {
+	return h.profileLiveStatus(c, dvSwitchLive)
+}
+
 func livePath(mode liveMode) string {
 	switch mode {
 	case nxdnLive:
@@ -107,6 +126,8 @@ func livePath(mode liveMode) string {
 		return "/api/ysf-listen-live"
 	case pysfLive:
 		return "/api/pysf-listen-live"
+	case dvSwitchLive:
+		return "/api/dvswitch-listen-live"
 	default:
 		return "/api/listen-live"
 	}
@@ -118,6 +139,8 @@ func liveEnabled(options monitoring.Options, mode liveMode) bool {
 		return options.NXDN
 	case ysfLive, pysfLive:
 		return options.YSF
+	case dvSwitchLive:
+		return options.DVSwitch
 	default:
 		return options.EchoLink
 	}
@@ -201,6 +224,19 @@ func (h *Handler) localPYSFLive(c echo.Context) error {
 	return h.localYSFStream(c, h.pysfLive, "pYSF")
 }
 
+func (h *Handler) localDVSwitchLive(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).DVSwitch
+	h.mu.Unlock()
+	if !enabled {
+		return echo.ErrNotFound
+	}
+	if h.dvSwitchLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live DVSwitch no está disponible")
+	}
+	return serveLive(c, h.dvSwitchLive)
+}
+
 func (h *Handler) localYSFStream(c echo.Context, service *reflectorlive.Service, label string) error {
 	h.mu.Lock()
 	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
@@ -271,6 +307,10 @@ func (h *Handler) profileYSFLive(c echo.Context) error {
 
 func (h *Handler) profilePYSFLive(c echo.Context) error {
 	return h.profileLive(c, pysfLive)
+}
+
+func (h *Handler) profileDVSwitchLive(c echo.Context) error {
+	return h.profileLive(c, dvSwitchLive)
 }
 
 func (h *Handler) profileLive(c echo.Context, mode liveMode) error {

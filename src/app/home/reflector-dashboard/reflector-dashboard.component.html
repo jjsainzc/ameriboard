@@ -154,7 +154,7 @@
           <span class="count-pill">{{ d.ysfConnected.length }}</span>
         </div>
         <app-listen-live mode="ysf" [profileId]="selectedProfileId()" />
-        <p>Indicativo: última transmisión asociada; si no hay datos, se muestra el gateway.</p>
+        <p>Indicativos con transmisiones recientes por gateway; no representan conexiones adicionales. Sin asociación inequívoca se muestra el gateway.</p>
         <app-table-pagination placement="top" label="estaciones YSF conectadas" [pagination]="ysfConnectedPages" />
         <div class="table-responsive">
           <table>
@@ -250,7 +250,7 @@
             <span class="count-pill">{{ d.pysfReflector.connected.length }}</span>
           </div>
           <app-listen-live mode="pysf" [profileId]="selectedProfileId()" />
-          <p>Indicativo: última transmisión asociada; si no hay datos, se muestra el gateway.</p>
+          <p>Indicativos con transmisiones recientes por gateway; no representan conexiones adicionales. Sin asociación inequívoca se muestra el gateway.</p>
           <app-table-pagination placement="top" label="estaciones pYSF conectadas" [pagination]="pysfConnectedPages" />
           <div class="table-responsive">
             <table>
@@ -660,6 +660,7 @@
       <div class="panel-header">
         <h2>{{ d.dvSwitchTitle }}</h2>
       </div>
+      <app-listen-live mode="dvswitch" [profileId]="selectedProfileId()" />
       <app-table-pagination placement="top" label="actividad DVSwitch" [pagination]="dvSwitchPages" />
       <div class="table-responsive">
         <table class="dvswitch-table">

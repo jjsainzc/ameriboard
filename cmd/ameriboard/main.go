@@ -17,6 +17,7 @@ import (
 
 	"ameriboard/internal/config"
 	"ameriboard/internal/controllers"
+	"ameriboard/internal/dvswitchlive"
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/profiles"
 	"ameriboard/internal/reflectorlive"
@@ -131,6 +132,9 @@ func run() error {
 		pysfLive := reflectorlive.NewPYSF(cfg.PYSFReflectorConfig, cfg.PYSFReflectorService)
 		sites.SetPYSFLive(pysfLive)
 		defer pysfLive.Close()
+		dvLive := dvswitchlive.New("/opt/Analog_Bridge/Analog_Bridge.ini")
+		sites.SetDVSwitchLive(dvLive)
+		defer dvLive.Close()
 		live, err := listenlive.New(cfg.ListenLivePort, cfg.EchoLinkCommand)
 		if err != nil {
 			log.Printf("Listen Live no disponible: %v", err)

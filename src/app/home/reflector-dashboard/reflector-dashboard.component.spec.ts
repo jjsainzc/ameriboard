@@ -482,6 +482,62 @@ describe('ReflectorDashboardComponent', () => {
     http.verify();
   });
 
+  it('shows recent callsign and gateway pairs without counting them as connections', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorDashboardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ReflectorDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne(request => request.url.endsWith('/api/profiles')).flush([]);
+    const connected = [
+      { callsign: 'WB4TWQ-DVS', ip: '192.0.2.1', type: 'Gateway', since: '10:00' },
+      { callsign: 'OTHER', ip: '192.0.2.2', type: 'Gateway', since: '10:00' },
+      { callsign: 'AMBIG', ip: '192.0.2.3', type: 'Gateway', since: '10:00' },
+      { callsign: 'AMBIG', ip: '192.0.2.4', type: 'Gateway', since: '10:00' },
+      { callsign: 'NOACT', ip: '192.0.2.5', type: 'Gateway', since: '10:00' }
+    ];
+    const entry = (callsign: string, gateway: string, rxTime: string) =>
+      ({ callsign, gateway, rxTime, duration: '1s', ago: 'hace 5s', target: 'ALL' });
+    const pairs = [
+      entry('HC1LNM', 'WB4TWQ', '12:05'), entry('WT2D', 'WB4TWQ', '12:04'),
+      entry('HC1LNM', 'OTHER', '12:03'), entry('HC1LNM', 'WB4TWQ', '12:02'),
+      entry('ORIGIN', 'AMBIG', '12:01'),
+      ...Array.from({ length: 20 }, (_, i) => entry(`EXTRA${i}`, 'WB4TWQ', '12:00'))
+    ];
+    http.expectOne(request => request.url.endsWith('/api/reflector-status')).flush({
+      header: { title: 'Test', subtitle: '', badge: '', localBridgeStatus: '', lastUpdate: '' },
+      stats: { ysfConnectedNow: 5, ysfTx24h: 4, dmrTx24h: 0, stations24h: 3 },
+      ysfConnectedList: connected, ysfLastTx: [pairs[0], pairs[1]], ysfGatewayActivity: pairs,
+      pysfReflector: { available: true, connected, lastHeard: [pairs[0], pairs[1]], gatewayActivity: pairs }
+    });
+    fixture.detectChanges();
+    const service = TestBed.inject(ReflectorService);
+    expect(service.data()!.ysfConnected).toHaveLength(5);
+    expect(service.data()!.pysfReflector!.connected).toHaveLength(5);
+    expect(service.data()!.ysfLastHeard).toHaveLength(2);
+    for (const pages of [fixture.componentInstance.ysfConnectedPages, fixture.componentInstance.pysfConnectedPages]) {
+      pages.setPageSize(5);
+      expect(pages.totalPages()).toBe(6);
+      pages.setPage(2);
+      expect(pages.rows()).toHaveLength(5);
+      pages.setPageSize(25);
+      const rows = [...pages.rows()];
+      pages.setPage(2);
+      rows.push(...pages.rows());
+      expect(rows).toHaveLength(26);
+      expect(rows.filter(row => row.callsign === 'WB4TWQ-DVS').slice(0, 2).map(row => [row.lastCallsign, row.lastActivity]))
+        .toEqual([['HC1LNM', '12:05'], ['WT2D', '12:04']]);
+      expect(rows.find(row => row.callsign === 'OTHER')?.lastCallsign).toBe('HC1LNM');
+      expect(rows.filter(row => row.callsign === 'AMBIG').every(row => !row.lastCallsign)).toBe(true);
+      expect(rows.find(row => row.callsign === 'NOACT')?.lastCallsign).toBeUndefined();
+    }
+    fixture.destroy();
+    http.verify();
+  });
+
   it('displays the IP of each connected YSF station', async () => {
     await TestBed.configureTestingModule({
       imports: [ReflectorDashboardComponent],

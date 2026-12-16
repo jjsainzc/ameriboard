@@ -86,13 +86,13 @@ export class ReflectorDashboardComponent implements OnInit {
   readonly nodeSearchTruncated = signal(false);
   readonly nodeSearchResults = signal<EchoLinkNodeSearchEntry[]>([]);
   readonly ysfConnectedPages = new TablePagination(computed(() =>
-    this.sortStationsByActivity(this.data()?.ysfConnected ?? [], this.data()?.ysfLastHeard ?? [])
+    this.ysfStationRows(this.data()?.ysfConnected ?? [], this.data()?.ysfGatewayActivity ?? this.data()?.ysfLastHeard ?? [])
   ));
   readonly ysfLastHeardPages = new TablePagination(computed(() => this.data()?.ysfLastHeard ?? []));
   readonly pysfConnectedPages = new TablePagination(computed(() =>
-    this.sortStationsByActivity(
+    this.ysfStationRows(
       this.data()?.pysfReflector?.connected ?? [],
-      this.data()?.pysfReflector?.lastHeard ?? []
+      this.data()?.pysfReflector?.gatewayActivity ?? this.data()?.pysfReflector?.lastHeard ?? []
     )
   ));
   readonly pysfLastHeardPages = new TablePagination(computed(() => this.data()?.pysfReflector?.lastHeard ?? []));
@@ -144,6 +144,62 @@ export class ReflectorDashboardComponent implements OnInit {
     { code: '1', meaning: 'Usa el protocolo RTP.' },
     { code: '!', meaning: 'Versión antigua de theBridge que envía paquetes SDES con una extensión privada "txt".' }
   ];
+
+  private ysfStationRows(stations: YsfStation[], activities: YsfActivity[]): YsfStation[] {
+    const normalize = (value: string): string => value.trim().toUpperCase();
+    const rows: { station: YsfStation; activityIndex: number; priority: number }[] = [];
+    const matched = new Set<number>();
+    const seen = new Set<string>();
+
+    activities.forEach((activity, activityIndex) => {
+      const gateway = normalize(activity.gateway);
+      const source = normalize(activity.callsign);
+      if (!source || source === '—') return;
+      const candidates = stations.map((station, index) => {
+        const callsign = normalize(station.callsign);
+        const priority = gateway && gateway !== '—'
+          ? callsign === `${gateway}-DVS` ? 0 : callsign === gateway ? 1 : -1
+          : callsign === source ? 2 : -1;
+        return { index, priority };
+      }).filter(candidate => candidate.priority >= 0);
+      if (!candidates.length) return;
+      const best = Math.min(...candidates.map(candidate => candidate.priority));
+      const matches = candidates.filter(candidate => candidate.priority === best);
+      if (matches.length !== 1) return;
+      const stationIndex = matches[0].index;
+      const key = `${stationIndex}\0${source}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      matched.add(stationIndex);
+      const station = stations[stationIndex];
+      rows.push({
+        station: { ...station, lastCallsign: activity.callsign, lastActivity: activity.rxTime || station.lastActivity || station.since },
+        activityIndex, priority: best
+      });
+    });
+
+    stations.forEach((station, index) => {
+      if (matched.has(index)) return;
+      const callsign = normalize(station.callsign);
+      let activityIndex = Number.MAX_SAFE_INTEGER;
+      let priority = Number.MAX_SAFE_INTEGER;
+      activities.some((activity, i) => {
+        const gateway = normalize(activity.gateway);
+        const source = normalize(activity.callsign);
+        const match = gateway && gateway !== '—' && callsign === `${gateway}-DVS` ? 0
+          : gateway && gateway !== '—' && callsign === gateway ? 1
+          : callsign === source ? 2 : -1;
+        if (match < 0) return false;
+        activityIndex = i;
+        priority = match;
+        return true;
+      });
+      rows.push({ station, activityIndex, priority });
+    });
+    return rows.sort((a, b) => a.activityIndex - b.activityIndex ||
+      a.priority - b.priority ||
+      normalize(a.station.callsign).localeCompare(normalize(b.station.callsign))).map(row => row.station);
+  }
 
   private sortStationsByActivity(stations: YsfStation[], activities: YsfActivity[]): YsfStation[] {
     const normalize = (value: string): string => value.trim().toUpperCase();

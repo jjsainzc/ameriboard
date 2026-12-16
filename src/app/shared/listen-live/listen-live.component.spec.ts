@@ -203,6 +203,36 @@ describe('ListenLiveComponent', () => {
     pysf.destroy();
   });
 
+  it('switches exclusively to DVSwitch through the remote profile', async () => {
+    vi.stubGlobal('AudioContext', class {
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+    });
+    const calls: { url: string; signal: AbortSignal }[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, options: { signal: AbortSignal }) => {
+      calls.push({ url, signal: options.signal });
+      if (url.endsWith('/status')) return Promise.resolve(Response.json({ active: false }));
+      return new Promise<Response>(() => {});
+    }));
+    const echo = TestBed.createComponent(ListenLiveComponent);
+    const dv = TestBed.createComponent(ListenLiveComponent);
+    dv.componentRef.setInput('mode', 'dvswitch');
+    dv.componentRef.setInput('profileId', 'remote');
+    echo.detectChanges();
+    dv.detectChanges();
+    void echo.componentInstance.start();
+    await Promise.resolve();
+    const oldRequest = calls.find(call => call.url.endsWith('/api/listen-live'));
+    void dv.componentInstance.start();
+    await Promise.resolve();
+    expect(oldRequest?.signal.aborted).toBe(true);
+    expect(echo.componentInstance.active()).toBe(false);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/dvswitch-listen-live'))).toBe(true);
+    expect(calls.some(call => call.url.endsWith('/api/profiles/remote/dvswitch-listen-live/status'))).toBe(true);
+    echo.destroy();
+    dv.destroy();
+  });
+
   it('explains when Listen Live is unavailable', async () => {
     vi.stubGlobal('AudioContext', class {
       resume() { return Promise.resolve(); }

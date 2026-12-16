@@ -143,7 +143,8 @@ Las secciones del reflector C++ y de pYSF son independientes. Una sola tarjeta
 «CONECTADOS YSF AHORA» suma las conexiones de los reflectores activos y se oculta
 si ninguno está activo.
 En sus tablas de conectados, «Gateway» identifica la conexión y «Indicativo»
-muestra el origen de la última transmisión asociada en los registros recientes.
+muestra cada origen con transmisión reciente asociada a esa conexión, con su última
+actividad por pareja indicativo–gateway. Estas filas no representan conexiones adicionales.
 Si no hay una asociación inequívoca, se muestra el identificador de la conexión
 en ambas columnas; esto no confirma el origen de una transmisión.
 El C++ requiere un proceso `YSFReflector` activo y logs legibles; pYSF requiere
@@ -207,6 +208,21 @@ para que permanezcan disponibles tras reiniciar. No modifica el historial.
 Depende de Internet y registra y muestra los fallos de consulta o guardado;
 está limitado a tres segundos y a 30 resultados.
 
+### Escucha en vivo de DVSwitch
+
+El botón **Escuchar en vivo** de DVSwitch reproduce la salida RX Audio del
+Analog_Bridge principal (`/opt/Analog_Bridge/Analog_Bridge.ini`). Es la misma
+fuente PCM que usa WebProxy: no reúne necesariamente el audio de otros puentes
+independientes. El receptor lee `pcmPort` de `[GENERAL]` y captura únicamente
+ese tráfico en loopback, sin ocupar el puerto ni modificar WebProxy o el puente.
+
+La escucha requiere Linux con `CAP_NET_RAW` para el proceso de Ameriboard; el
+servicio Debian empaquetado se ejecuta como root. La captura se comparte entre
+oyentes y se cierra cuando sale el último. Como las otras escuchas, usa la URL
+del panel, permite solo una fuente por pestaña y requiere que ambos servidores
+tengan esta función en perfiles remotos. Se desactiva con el monitoreo DVSwitch
+o con `listen_live_enabled: false`. Revisa el registro si no está disponible.
+
 ### Escucha en vivo de YSF C++ y pYSF
 
 El botón **Escuchar en vivo** de cada tarjeta YSF C++ o pYSF reproduce las llamadas
@@ -260,7 +276,7 @@ puede establecer la protección, la escucha no se inicia y se registra el error.
 El paquete Debian no requiere ni instala `iptables` automáticamente y no cambia
 los repositorios del sistema.
 
-Para desactivar la escucha de EchoLink, NXDN y YSF o cambiar el puerto de EchoLink, configura
+Para desactivar la escucha de EchoLink, NXDN, YSF y DVSwitch o cambiar el puerto de EchoLink, configura
 `/etc/ameriboard/ameriboard.yaml`:
 
 ```yaml

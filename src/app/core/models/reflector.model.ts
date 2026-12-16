@@ -73,6 +73,7 @@ export interface PysfReflectorData {
   port: string;
   connected: YsfStation[];
   lastHeard: YsfActivity[];
+  gatewayActivity?: YsfActivity[];
 }
 
 export interface ReflectorDashboardData {
@@ -110,6 +111,7 @@ export interface ReflectorDashboardData {
   };
   ysfConnected: YsfStation[];
   ysfLastHeard: YsfActivity[];
+  ysfGatewayActivity?: YsfActivity[];
   dmrLastHeard: DmrActivity[];
   dvSwitchLastHeard: DVSwitchActivity[];
   echolinkConnected: EchoLinkStation[];

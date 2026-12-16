@@ -247,13 +247,14 @@ type YSFReflectorInfo struct {
 }
 
 type PYSFReflectorData struct {
-	Available   bool              `json:"available"`
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Description string            `json:"description"`
-	Port        string            `json:"port"`
-	Connected   []YSFConnectedNow `json:"connected"`
-	LastHeard   []TXEntry         `json:"lastHeard"`
+	Available       bool              `json:"available"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Description     string            `json:"description"`
+	Port            string            `json:"port"`
+	Connected       []YSFConnectedNow `json:"connected"`
+	LastHeard       []TXEntry         `json:"lastHeard"`
+	GatewayActivity []TXEntry         `json:"gatewayActivity"`
 }
 
 func ysfGatewayType(ip string) string {
@@ -289,6 +290,7 @@ type DashboardStatusResponse struct {
 	PYSFReflector         PYSFReflectorData     `json:"pysfReflector"`
 	Stats                 StatsInfo             `json:"stats"`
 	YSFLastTX             []TXEntry             `json:"ysfLastTx"`
+	YSFGatewayActivity    []TXEntry             `json:"ysfGatewayActivity"`
 	DMRLastTX             []TXEntry             `json:"dmrLastTx"`
 	DVSwitchLastTX        []TXEntry             `json:"dvSwitchLastTx"`
 	DMRActive24h          []DMRActive24h        `json:"dmrActive24h"`
@@ -1060,11 +1062,11 @@ func readPYSFReflectorStatus(parent context.Context, cfg ReflectorConfig, now ti
 		files = append(files, dated...)
 	}
 
-	result.Connected, result.LastHeard = readPYSFReflectorLogs(files, now)
+	result.Connected, result.LastHeard, result.GatewayActivity = readPYSFReflectorLogs(files, now)
 	return result
 }
 
-func readPYSFReflectorLogs(files []string, now time.Time) ([]YSFConnectedNow, []TXEntry) {
+func readPYSFReflectorLogs(files []string, now time.Time) ([]YSFConnectedNow, []TXEntry, []TXEntry) {
 	seenFiles := make(map[string]struct{})
 	var connectedTime time.Time
 	var connected []YSFConnectedNow
@@ -1150,9 +1152,9 @@ func readPYSFReflectorLogs(files []string, now time.Time) ([]YSFConnectedNow, []
 	}
 
 	sort.SliceStable(tx, func(i, j int) bool { return tx[i].timestamp.After(tx[j].timestamp) })
+	connected = enrichYSFStationsWithActivity(connected, tx)
 	lastHeard := limitUniqueTX(tx, len(tx))
-	connected = enrichYSFStationsWithActivity(connected, lastHeard)
-	return connected, lastHeard
+	return connected, lastHeard, uniqueGatewayActivity(tx)
 }
 
 func (s *ReflectorService) GetStatus(c echo.Context) error {
@@ -1761,8 +1763,8 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		}
 	}
 
+	currentSnapshotList = enrichYSFStationsWithActivity(currentSnapshotList, ysfTX)
 	ysfLastTX := limitUniqueTX(ysfTX, len(ysfTX))
-	currentSnapshotList = enrichYSFStationsWithActivity(currentSnapshotList, ysfLastTX)
 
 	resp := DashboardStatusResponse{
 		DVSwitchTitle:    cfg.DVSwitchTitle,
@@ -1787,6 +1789,7 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 			Stations24h:     len(uniqueCallsigns),
 		},
 		YSFLastTX:             ysfLastTX,
+		YSFGatewayActivity:    uniqueGatewayActivity(ysfTX),
 		DMRLastTX:             limitUniqueTX(dmrTX, 25),
 		DVSwitchLastTX:        dvSwitchTX,
 		DMRActive24h:          dmrActiveList,
@@ -2005,6 +2008,23 @@ func formatAgo(d time.Duration) string {
 		return fmt.Sprintf("hace %dm", int(d.Minutes()))
 	}
 	return fmt.Sprintf("hace %dh", int(d.Hours()))
+}
+
+func uniqueGatewayActivity(entries []TXEntry) []TXEntry {
+	result := make([]TXEntry, 0)
+	seen := make(map[[2]string]struct{})
+	for _, entry := range entries {
+		key := [2]string{strings.ToUpper(strings.TrimSpace(entry.Callsign)), strings.ToUpper(strings.TrimSpace(entry.Gateway))}
+		if key[0] == "" {
+			continue
+		}
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		result = append(result, entry)
+	}
+	return result
 }
 
 func limitUniqueTX(s []TXEntry, max int) []TXEntry {

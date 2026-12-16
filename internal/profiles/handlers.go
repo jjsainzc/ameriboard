@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"ameriboard/internal/dvswitchlive"
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
 	"ameriboard/internal/reflectorlive"
@@ -47,6 +48,7 @@ type Handler struct {
 	nxdnLive        *reflectorlive.Service
 	ysfLive         *reflectorlive.Service
 	pysfLive        *reflectorlive.Service
+	dvSwitchLive    *dvswitchlive.Service
 }
 
 type EchoLinkAction struct {
@@ -173,6 +175,10 @@ func (h *Handler) SetPYSFLive(service *reflectorlive.Service) {
 	h.pysfLive = service
 }
 
+func (h *Handler) SetDVSwitchLive(service *dvswitchlive.Service) {
+	h.dvSwitchLive = service
+}
+
 func publicDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -216,6 +222,10 @@ func (h *Handler) Register(group *echo.Group, basePath string, status echo.Handl
 	group.GET("/api/pysf-listen-live/status", h.localPYSFLiveStatus)
 	group.GET("/api/profiles/:id/pysf-listen-live", h.profilePYSFLive)
 	group.GET("/api/profiles/:id/pysf-listen-live/status", h.profilePYSFLiveStatus)
+	group.GET("/api/dvswitch-listen-live", h.localDVSwitchLive)
+	group.GET("/api/dvswitch-listen-live/status", h.localDVSwitchLiveStatus)
+	group.GET("/api/profiles/:id/dvswitch-listen-live", h.profileDVSwitchLive)
+	group.GET("/api/profiles/:id/dvswitch-listen-live/status", h.profileDVSwitchLiveStatus)
 	group.POST("/api/admin/login", h.loginAdmin)
 	group.GET("/api/admin/setup", h.setupStatus)
 	group.POST("/api/admin/setup", h.setupAdmin)
