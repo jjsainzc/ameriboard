@@ -144,7 +144,8 @@ Las secciones del reflector C++ y de pYSF son independientes. Una sola tarjeta
 si ninguno está activo.
 En sus tablas de conectados, «Gateway» identifica la conexión y «Indicativo»
 muestra el origen de la última transmisión asociada en los registros recientes.
-Si no hay una asociación inequívoca, el indicativo se muestra como `—`.
+Si no hay una asociación inequívoca, se muestra el identificador de la conexión
+en ambas columnas; esto no confirma el origen de una transmisión.
 El C++ requiere un proceso `YSFReflector` activo y logs legibles; pYSF requiere
 que el servicio configurado esté activo y su proceso principal ejecute el programa
 Python del reflector. Se reconoce también el arranque directo mediante su

@@ -154,7 +154,7 @@
           <span class="count-pill">{{ d.ysfConnected.length }}</span>
         </div>
         <app-listen-live mode="ysf" [profileId]="selectedProfileId()" />
-        <p>Indicativo: última transmisión asociada al gateway; — si no hay datos.</p>
+        <p>Indicativo: última transmisión asociada; si no hay datos, se muestra el gateway.</p>
         <app-table-pagination placement="top" label="estaciones YSF conectadas" [pagination]="ysfConnectedPages" />
         <div class="table-responsive">
           <table>
@@ -170,7 +170,7 @@
             <tbody>
               @for (st of ysfConnectedPages.rows(); track $index) {
                 <tr>
-                  <td data-label="Indicativo" class="callsign">{{ st.lastCallsign || '—' }}</td>
+                  <td data-label="Indicativo" class="callsign">{{ st.lastCallsign || st.callsign }}</td>
                   <td data-label="Gateway" class="callsign">{{ st.callsign }}</td>
                   <td data-label="IP" class="mono">{{ st.ip }}</td>
                   <td data-label="Tipo">{{ st.gateway }}</td>
@@ -250,7 +250,7 @@
             <span class="count-pill">{{ d.pysfReflector.connected.length }}</span>
           </div>
           <app-listen-live mode="pysf" [profileId]="selectedProfileId()" />
-          <p>Indicativo: última transmisión asociada al gateway; — si no hay datos.</p>
+          <p>Indicativo: última transmisión asociada; si no hay datos, se muestra el gateway.</p>
           <app-table-pagination placement="top" label="estaciones pYSF conectadas" [pagination]="pysfConnectedPages" />
           <div class="table-responsive">
             <table>
@@ -258,7 +258,7 @@
               <tbody>
                 @for (station of pysfConnectedPages.rows(); track $index) {
                   <tr>
-                    <td data-label="Indicativo" class="callsign">{{ station.lastCallsign || '—' }}</td>
+                    <td data-label="Indicativo" class="callsign">{{ station.lastCallsign || station.callsign }}</td>
                     <td data-label="Gateway" class="callsign">{{ station.callsign }}</td>
                     <td data-label="IP" class="mono">{{ station.ip }}</td>
                     <td data-label="Tipo">{{ station.gateway }}</td>

@@ -475,8 +475,8 @@ describe('ReflectorDashboardComponent', () => {
       const rows = fixture.nativeElement.querySelectorAll(`${selector} table:first-of-type tbody tr`) as NodeListOf<HTMLTableRowElement>;
       expect(rows[0].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('HC1LNM');
       expect(rows[0].querySelector('[data-label="Gateway"]')?.textContent?.trim()).toBe('WB4TWQ-DVS');
-      expect(rows[1].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('—');
-      expect(rows[2].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('—');
+      expect(rows[1].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('WB4TWQ');
+      expect(rows[2].querySelector('[data-label="Indicativo"]')?.textContent?.trim()).toBe('HC1LNM');
     }
     fixture.destroy();
     http.verify();
@@ -508,7 +508,7 @@ describe('ReflectorDashboardComponent', () => {
     expect(table.textContent).toContain('192.0.2.2');
     expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
     for (const cell of table.querySelectorAll('[data-label="Indicativo"]')) {
-      expect(cell.textContent?.trim()).toBe('—');
+      expect(cell.textContent?.trim()).toBe('TEST1');
     }
     fixture.destroy();
     http.verify();
