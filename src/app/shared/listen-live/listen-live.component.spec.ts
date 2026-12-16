@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { ListenLiveComponent } from './listen-live.component';
+import { ListenVolumeService } from '../../core/services/listen-volume.service';
 
 describe('ListenLiveComponent', () => {
   beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ active: false }))));
@@ -73,6 +74,8 @@ describe('ListenLiveComponent', () => {
   it('plays received PCM and reports its audio level', async () => {
     let samples: Float32Array | undefined;
     const start = vi.fn();
+    const gain = { gain: { value: 1 }, connect: vi.fn() };
+    const connect = vi.fn();
     vi.stubGlobal('AudioContext', class {
       currentTime = 0;
       destination = {};
@@ -81,19 +84,62 @@ describe('ListenLiveComponent', () => {
       createBuffer() {
         return { duration: 0.00025, copyToChannel: (value: Float32Array) => { samples = value; } };
       }
-      createBufferSource() { return { buffer: null, connect: vi.fn(), start }; }
+      createGain() { return gain; }
+      createBufferSource() { return { buffer: null, connect, start }; }
     });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/status') ? Response.json({ active: false }) : new Response(new ReadableStream({
       start(controller) { controller.enqueue(new Uint8Array([0, 64, 0, 192])); },
     }))));
     const fixture = TestBed.createComponent(ListenLiveComponent);
+    const volume = TestBed.inject(ListenVolumeService);
+    volume.setVolume(200);
     fixture.detectChanges();
     fixture.nativeElement.querySelector('button').click();
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(Array.from(samples ?? [])).toEqual([0.5, -0.5]);
     expect(fixture.componentInstance.level()).toBe(-6);
+    expect(connect).toHaveBeenCalledWith(gain);
+    expect(gain.gain.value).toBe(2);
+    const slider = fixture.nativeElement.querySelector('input[type="range"]') as HTMLInputElement;
+    slider.value = '300';
+    slider.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(gain.gain.value).toBe(3);
+    expect(fixture.componentInstance.level()).toBe(-6);
     expect(start).toHaveBeenCalledOnce();
     fixture.destroy();
+    volume.setVolume(100);
+  });
+
+  it('lets visitors adjust the shared browser volume and reports storage errors', () => {
+    const volume = TestBed.inject(ListenVolumeService);
+    volume.setVolume(100);
+    const first = TestBed.createComponent(ListenLiveComponent);
+    const second = TestBed.createComponent(ListenLiveComponent);
+    second.componentRef.setInput('mode', 'nxdn');
+    first.detectChanges();
+    second.detectChanges();
+    const slider = first.nativeElement.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider.closest('label')?.textContent).toContain('Volumen');
+    slider.value = '200';
+    slider.dispatchEvent(new Event('input'));
+    first.detectChanges();
+    second.detectChanges();
+    expect(slider.getAttribute('aria-valuetext')).toBe('200 %');
+    expect((second.nativeElement.querySelector('input[type="range"]') as HTMLInputElement).value).toBe('200');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+    try {
+      slider.value = '250';
+      slider.dispatchEvent(new Event('input'));
+      first.detectChanges();
+      expect(slider.value).toBe('200');
+      expect(first.nativeElement.textContent).toContain('No se pudo guardar el volumen');
+    } finally {
+      setItem.mockRestore();
+      volume.setVolume(100);
+      first.destroy();
+      second.destroy();
+    }
   });
 
   it('plays NXDN chunks contiguously despite variable arrival times', async () => {
@@ -108,6 +154,7 @@ describe('ListenLiveComponent', () => {
       createBuffer(_channels: number, length: number, rate: number) {
         return { duration: length / rate, copyToChannel: vi.fn() };
       }
+      createGain() { return { gain: { value: 1 }, connect: vi.fn() }; }
       createBufferSource() { return { buffer: null, connect: vi.fn(), start: (time: number) => starts.push(time) }; }
     });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/status')

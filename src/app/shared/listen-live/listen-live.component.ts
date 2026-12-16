@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { ListenVolumeService } from '../../core/services/listen-volume.service';
 
 @Component({
   selector: 'app-listen-live',
@@ -33,6 +34,14 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
         <span><i class="good"></i>Bueno −33 a −14</span>
         <span><i class="high"></i>Alto &gt; −14 dBFS</span>
       </div>
+      <label class="volume-control">
+        <span>Volumen</span>
+        <input #volumeInput type="range" min="0" max="300" step="10"
+          [value]="listenVolume.volume()" [attr.aria-valuetext]="listenVolume.volume() + ' %'"
+          (input)="setListenVolume(volumeInput)" />
+        <span>{{ listenVolume.volume() }} %</span>
+      </label>
+      <span class="volume-note">Guardado en este navegador. Más de 100 % puede causar distorsión.</span>
       @if (message()) { <span class="listen-live-status" role="status">{{ message() }}</span> }
       @if (active() && unsupportedMode()) {
         <span class="listen-live-status" role="status">Modo de voz YSF no compatible; solo se escucha DN (VD2).</span>
@@ -41,6 +50,7 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
         <span class="listen-live-status" role="status">Ya hay una conexión de escucha activa o finalizando. Pulsa para escuchar.</span>
       }
       @if (statusError()) { <span class="listen-live-status" role="status">{{ statusError() }}</span> }
+      @if (listenVolume.error()) { <span class="listen-live-status" role="status">{{ listenVolume.error() }}</span> }
     </div>
   `,
   styles: [`
@@ -59,8 +69,13 @@ import { Component, computed, DestroyRef, effect, inject, input, signal } from '
     button.active { background: #6d28d9; border-color: #a78bfa; color: #fff; }
     button:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
     button svg { width: 1.3rem; height: 1.3rem; }
-    label { display: flex; min-width: 0; align-items: center; gap: .5rem; color: #cbd5e1; font-size: .8rem; white-space: nowrap; }
-    label > span:last-child { min-width: 5rem; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    label { display: flex; min-width: 0; align-items: center; gap: .5rem; color: #cbd5e1; font-size: .8rem; }
+    .listen-live-controls label { white-space: nowrap; }
+    .listen-live-controls label > span:last-child { min-width: 5rem; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    .volume-control { margin-top: .5rem; max-width: 100%; }
+    .volume-control input { width: 9rem; min-width: 0; max-width: 100%; accent-color: #a78bfa; }
+    .volume-control span:last-child { flex: none; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    .volume-note { display: block; margin-top: .25rem; color: #cbd5e1; font-size: .7rem; }
     meter { flex: 0 1 6rem; width: 6rem; min-width: 1.75rem; accent-color: var(--level-color); }
     meter[data-level="low"] { --level-color: #eab308; }
     meter[data-level="good"] { --level-color: #22c55e; }
@@ -92,15 +107,22 @@ export class ListenLiveComponent {
   readonly sharedActive = signal(false);
   readonly statusError = signal('');
   readonly unsupportedMode = signal(false);
+  readonly listenVolume = inject(ListenVolumeService);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private abort?: AbortController;
   private context?: AudioContext;
+  private readonly gainNode = signal<GainNode | undefined>(undefined);
   private timer?: ReturnType<typeof setTimeout>;
   private nextTime = 0;
   private generation = 0;
 
   constructor() {
+    effect(() => {
+      const gain = this.gainNode();
+      const volume = this.listenVolume.volume();
+      if (gain) gain.gain.value = volume / 100;
+    });
     effect((onCleanup) => {
       const profile = this.profileId();
       const mode = this.mode();
@@ -145,6 +167,11 @@ export class ListenLiveComponent {
     this.destroyRef.onDestroy(() => this.stop());
   }
 
+  setListenVolume(input: HTMLInputElement): void {
+    this.listenVolume.setVolume(input.valueAsNumber);
+    input.value = String(this.listenVolume.volume());
+  }
+
   async start(): Promise<void> {
     ListenLiveComponent.playing?.stop();
     this.stop();
@@ -170,6 +197,11 @@ export class ListenLiveComponent {
             : `Listen Live ${this.mode().toUpperCase()} no está disponible. Revisa el reflector y el registro de Ameriboard.`
           : `El servicio respondió con código ${response.status}`);
       }
+      if (generation !== this.generation) return;
+      const gain = context.createGain();
+      gain.gain.value = this.listenVolume.volume() / 100;
+      gain.connect(context.destination);
+      this.gainNode.set(gain);
       this.message.set('Escuchando');
       const reader = response.body.getReader();
       let leftover: number | undefined;
@@ -204,7 +236,7 @@ export class ListenLiveComponent {
         buffer.copyToChannel(samples, 0);
         const source = context.createBufferSource();
         source.buffer = buffer;
-        source.connect(context.destination);
+        source.connect(gain);
         if (this.mode() !== 'echolink') {
           if (this.nextTime <= context.currentTime || this.nextTime > context.currentTime + 2) {
             this.nextTime = context.currentTime + 0.25;
@@ -229,6 +261,7 @@ export class ListenLiveComponent {
     this.generation++;
     this.abort?.abort();
     this.abort = undefined;
+    this.gainNode.set(undefined);
     if (this.context) void this.context.close();
     this.context = undefined;
     if (this.timer) clearTimeout(this.timer);

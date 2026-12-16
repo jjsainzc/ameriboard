@@ -339,6 +339,10 @@ El botón **Escuchar en vivo** aparece en la tarjeta de EchoLink; vuelve a
 pulsarlo para detener la escucha. El medidor muestra el nivel digital en dBFS:
 amarillo por debajo de −33, verde entre −33 y −14 (inclusive), y rojo por
 encima de −14.
+Junto al botón de escucha, cualquier visitante puede ajustar el volumen
+entre 0 % y 300 %. Se guarda solo en ese navegador y se aplica a todas las
+modalidades y sitios, sin cambiar el nivel mostrado ni el audio de otros
+visitantes. El valor inicial es 100 %; subirlo demasiado puede causar distorsión.
 La escucha es pública en el sitio local y en los perfiles visibles; para un
 perfil remoto, Listen Live también debe estar disponible en ese servidor. Los perfiles
 ocultos siguen requiriendo la sesión de administrador local. Al cambiar de
