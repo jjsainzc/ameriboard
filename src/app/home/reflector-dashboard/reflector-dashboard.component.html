@@ -308,6 +308,13 @@
       <app-own-reflector [reflector]="reflector" [isAdmin]="echolinkAdmin()" [profileId]="selectedProfileId()" (changed)="refresh()" />
     }
 
+    @if (echolinkAdmin() && selectedProfileId()) {
+      <section class="panel-card">
+        <div class="panel-header"><h2>Administrar reflectores YSF del sitio remoto</h2></div>
+        <app-reflector-admin [profileId]="selectedProfileId()" (changed)="refresh()" />
+      </section>
+    }
+
     @if (d.nxdnReflector.available) {
     <details class="dashboard-section nxdn-section" open>
       <summary class="dashboard-section-summary">

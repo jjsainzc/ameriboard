@@ -1,6 +1,11 @@
 <p>Cada instancia escucha en su propio puerto UDP (ábrelo en el cortafuegos) y tiene su tarjeta en el dashboard mientras el monitoreo YSF esté activado. Las instancias con el mismo grupo puente comparten el audio.</p>
+@if (profileId()) {
+  <p>Los cambios se aplican al sitio remoto seleccionado.</p>
+}
+@if (!profileId()) {
 @if (echoBridge()?.available) {
   <p>El puente EchoLink une la conferencia EchoLink con un solo reflector, en ambos sentidos; allí aparece como la estación «ECHOLINK».</p>
+}
 }
 @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
@@ -11,11 +16,13 @@
       @if (instance.bridgeGroup) { · puente «{{ instance.bridgeGroup }}» }
     </span>
     @if (instance.error) { <span class="error">{{ instance.error }}</span> }
+    @if (!profileId()) {
     @if (echoBridge(); as bridge) {
       @if (bridge.reflectorId === instance.id) {
         <span role="status">Puente EchoLink ⇄ YSF: {{ bridge.running ? 'activo' : 'iniciando o detenido' }}</span>
         @if (bridge.error) { <span class="error">{{ bridge.error }}</span> }
       }
+    }
     }
     <div class="actions">
       @if (echoBridge(); as bridge) {

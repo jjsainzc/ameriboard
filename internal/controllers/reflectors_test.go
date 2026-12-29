@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ameriboard/internal/monitoring"
+	"ameriboard/internal/ysfreflector"
 
 	"github.com/labstack/echo/v4"
 )
@@ -52,6 +53,9 @@ func TestMonitoringSelectionSkipsDisabledSources(t *testing.T) {
 	service := NewReflectorService(ReflectorConfig{
 		YSFLogDir: dir, DMRLogDir: dir, EchoLinkCommand: command, BridgeConfigDir: dir, Monitoring: &disabled,
 	})
+	service.SetOwnReflectors(func() []ysfreflector.Status {
+		return []ysfreflector.Status{{ID: "0123456789ab", Name: "GO-SALA", Running: true}}
+	})
 	service.processRoot = testReflectorProcess(t, "YSFReflector", "S")
 	e := echo.New()
 	request := func(header string) DashboardStatusResponse {
@@ -90,7 +94,8 @@ func TestMonitoringSelectionSkipsDisabledSources(t *testing.T) {
 	}
 	got = request(`{"ysf":false,"nxdn":false,"echolink":true,"dvSwitch":true}`)
 	if got.YSFAvailable || got.YSFTrafficAvailable || len(got.YSFConnectedList) != 0 || !got.DMRAvailable ||
-		len(got.DVSwitchLastTX) != 1 || !got.EchoLinkAvailable {
+		len(got.DVSwitchLastTX) != 1 || !got.EchoLinkAvailable ||
+		len(got.OwnReflectors) != 1 || got.OwnReflectors[0].ID != "0123456789ab" {
 		t.Fatalf("enabled sources not collected independently: %+v", got)
 	}
 	if _, err := os.Stat(marker); err != nil {

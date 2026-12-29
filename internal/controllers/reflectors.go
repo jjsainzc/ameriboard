@@ -1780,7 +1780,8 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		pysfReflector = readPYSFReflectorStatus(c.Request().Context(), cfg, now, s.processRoot)
 	}
 	var ownReflectors []ysfreflector.Status
-	if options.YSF && cfg.OwnReflectors != nil {
+	// Los reflectores propios de Go se informan aparte del monitoreo de logs YSF.
+	if cfg.OwnReflectors != nil {
 		ownReflectors = cfg.OwnReflectors()
 	}
 	var nxdnReflector NXDNReflectorData

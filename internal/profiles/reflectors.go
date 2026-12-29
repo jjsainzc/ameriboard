@@ -80,6 +80,10 @@ func (h *Handler) registerReflectors(group *echo.Group) {
 	group.POST("/api/admin/reflectors", h.saveReflector)
 	group.PUT("/api/admin/reflectors/:rid", h.saveReflector)
 	group.DELETE("/api/admin/reflectors/:rid", h.deleteReflector)
+	group.GET("/api/profiles/:id/reflectors", h.profileReflectors)
+	group.POST("/api/profiles/:id/reflectors", h.profileSaveReflector)
+	group.PUT("/api/profiles/:id/reflectors/:rid", h.profileSaveReflector)
+	group.DELETE("/api/profiles/:id/reflectors/:rid", h.profileDeleteReflector)
 	group.POST("/api/admin/reflectors/:rid/action", h.reflectorAction)
 	group.POST("/api/profiles/:id/reflectors/:rid/action", h.profileReflectorAction)
 	group.GET("/api/reflectors/:rid/listen-live", h.localReflectorLive)
@@ -107,7 +111,7 @@ func (h *Handler) reflectorManager() (*ysfreflector.Manager, error) {
 }
 
 func (h *Handler) listReflectors(c echo.Context) error {
-	if !h.authenticated(c) {
+	if !h.adminActionAuthorized(c) {
 		return echo.ErrUnauthorized
 	}
 	manager, err := h.reflectorManager()
@@ -119,7 +123,7 @@ func (h *Handler) listReflectors(c echo.Context) error {
 }
 
 func (h *Handler) saveReflector(c echo.Context) error {
-	if !adminRequest(c) || !h.authenticated(c) {
+	if !h.adminActionAuthorized(c) {
 		return echo.ErrUnauthorized
 	}
 	manager, err := h.reflectorManager()
@@ -139,7 +143,7 @@ func (h *Handler) saveReflector(c echo.Context) error {
 }
 
 func (h *Handler) deleteReflector(c echo.Context) error {
-	if !adminRequest(c) || !h.authenticated(c) {
+	if !h.adminActionAuthorized(c) {
 		return echo.ErrUnauthorized
 	}
 	manager, err := h.reflectorManager()
@@ -155,6 +159,91 @@ func (h *Handler) deleteReflector(c echo.Context) error {
 		}
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *Handler) profileReflectors(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	return h.proxyProfileReflectorRequest(c, http.MethodGet, nil)
+}
+
+func (h *Handler) profileSaveReflector(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	var cfg ysfreflector.Config
+	if err := decodeBody(c, &cfg); err != nil {
+		return echo.ErrBadRequest
+	}
+	if rid := c.Param("rid"); rid != "" {
+		if !reflectorID.MatchString(rid) {
+			return echo.ErrNotFound
+		}
+		cfg.ID = rid
+	}
+	body, err := json.Marshal(cfg)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "No se pudo preparar el reflector remoto").SetInternal(err)
+	}
+	return h.proxyProfileReflectorRequest(c, c.Request().Method, body)
+}
+
+func (h *Handler) profileDeleteReflector(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	if !reflectorID.MatchString(c.Param("rid")) {
+		return echo.ErrNotFound
+	}
+	return h.proxyProfileReflectorRequest(c, http.MethodDelete, nil)
+}
+
+func (h *Handler) proxyProfileReflectorRequest(c echo.Context, method string, body []byte) error {
+	profiles, err := h.store.list()
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
+	}
+	for _, profile := range profiles {
+		if profile.ID != c.Param("id") {
+			continue
+		}
+		if profile.Password == "" {
+			return echo.NewHTTPError(http.StatusBadGateway, "El perfil remoto requiere una contraseña de administrador")
+		}
+		path := profile.URL + "/api/admin/reflectors"
+		if rid := c.Param("rid"); rid != "" {
+			path += "/" + rid
+		}
+		req, err := http.NewRequestWithContext(c.Request().Context(), method, path, bytes.NewReader(body))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
+		}
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.SetBasicAuth("", profile.Password)
+		response, err := h.client.Do(req)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "No se puede conectar al sitio remoto").SetInternal(err)
+		}
+		defer response.Body.Close()
+		if method == http.MethodDelete && response.StatusCode == http.StatusNoContent {
+			c.Response().Header().Set("Cache-Control", "no-store")
+			return c.NoContent(http.StatusNoContent)
+		}
+		data, err := io.ReadAll(io.LimitReader(response.Body, 64*1024+1))
+		if err != nil || len(data) > 64*1024 || !json.Valid(data) {
+			return echo.NewHTTPError(http.StatusBadGateway, "Respuesta inválida del sitio remoto")
+		}
+		status := response.StatusCode
+		if status != http.StatusOK && status != http.StatusBadRequest && status != http.StatusNotFound {
+			status = http.StatusBadGateway
+		}
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return c.Blob(status, echo.MIMEApplicationJSON, data)
+	}
+	return echo.ErrNotFound
 }
 
 func (h *Handler) reflectorAction(c echo.Context) error {

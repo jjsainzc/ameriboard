@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 export interface ReflectorInstance {
@@ -35,11 +35,14 @@ export class ReflectorAdminComponent {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly document = inject(DOCUMENT);
-  private readonly url = `${(this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '')}/api/admin/reflectors`;
-  private readonly bridgeUrl = this.url.replace(/reflectors$/, 'echolink-bridge');
+  private readonly base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
+  private readonly url = `${this.base}/api/admin/reflectors`;
+  private readonly bridgeUrl = `${this.base}/api/admin/echolink-bridge`;
   private readonly options = { headers: new HttpHeaders({ 'X-Ameriboard-Request': '1' }) };
   private readonly formDialog = viewChild<ElementRef<HTMLDialogElement>>('formDialog');
 
+  readonly profileId = input('');
+  readonly changed = output<void>();
   readonly instances = signal<ReflectorInstance[]>([]);
   readonly echoBridge = signal<EchoLinkBridge | null>(null);
   readonly bridgeGroups = computed(() => [...new Set(this.instances().map(item => item.bridgeGroup).filter(Boolean))]);
@@ -60,26 +63,51 @@ export class ReflectorAdminComponent {
     checkCallsign: [true]
   });
 
-  constructor() { this.load(); }
-
-  load(): void {
-    this.http.get<ReflectorInstance[]>(this.url).subscribe({
-      next: instances => this.instances.set(instances ?? []),
-      error: (response: HttpErrorResponse) => this.fail(response, 'No se pudieron cargar los reflectores.')
+  constructor() {
+    effect(() => {
+      const profileId = this.profileId();
+      untracked(() => {
+        this.instances.set([]);
+        this.deleting.set(null);
+        if (this.editing() !== null) this.closeForm();
+        this.load(profileId);
+      });
     });
-    this.loadBridge();
+  }
+
+  load(profileId = this.profileId()): void {
+    const url = this.reflectorUrl(profileId);
+    this.error.set('');
+    this.http.get<ReflectorInstance[]>(url, this.options).subscribe({
+      next: instances => {
+        if (this.profileId() === profileId) this.instances.set(instances ?? []);
+      },
+      error: (response: HttpErrorResponse) => {
+        if (this.profileId() === profileId) this.fail(response, 'No se pudieron cargar los reflectores.');
+      }
+    });
+    if (profileId) {
+      this.echoBridge.set(null);
+    } else {
+      this.loadBridge();
+    }
   }
 
   loadBridge(): void {
+    if (this.profileId()) return;
     this.http.get<EchoLinkBridge>(this.bridgeUrl).subscribe({
-      next: bridge => this.echoBridge.set(bridge),
+      next: bridge => {
+        if (!this.profileId()) this.echoBridge.set(bridge);
+      },
       // Sin reflector propio no hay puente que ofrecer.
-      error: () => this.echoBridge.set(null)
+      error: () => {
+        if (!this.profileId()) this.echoBridge.set(null);
+      }
     });
   }
 
   setBridge(reflectorId: string): void {
-    if (this.busy()) return;
+    if (this.busy() || this.profileId()) return;
     this.busy.set(true);
     this.error.set('');
     this.http.put<EchoLinkBridge>(this.bridgeUrl, { reflectorId }, this.options).subscribe({
@@ -113,14 +141,17 @@ export class ReflectorAdminComponent {
     this.busy.set(true);
     this.error.set('');
     const body = this.form.getRawValue();
+    const profileId = this.profileId();
+    const url = this.reflectorUrl(profileId);
     const request = id
-      ? this.http.put(`${this.url}/${encodeURIComponent(id)}`, { id, ...body }, this.options)
-      : this.http.post(this.url, body, this.options);
+      ? this.http.put(`${url}/${encodeURIComponent(id)}`, { id, ...body }, this.options)
+      : this.http.post(url, body, this.options);
     request.subscribe({
       next: () => {
         this.busy.set(false);
         this.closeForm();
-        this.load();
+        if (this.profileId() === profileId) this.load(profileId);
+        this.changed.emit();
       },
       error: (response: HttpErrorResponse) => this.fail(response, 'No se pudo guardar el reflector.')
     });
@@ -129,11 +160,14 @@ export class ReflectorAdminComponent {
   remove(id: string): void {
     this.busy.set(true);
     this.error.set('');
-    this.http.delete(`${this.url}/${encodeURIComponent(id)}`, this.options).subscribe({
+    const profileId = this.profileId();
+    const url = this.reflectorUrl(profileId);
+    this.http.delete(`${url}/${encodeURIComponent(id)}`, this.options).subscribe({
       next: () => {
         this.busy.set(false);
         this.deleting.set(null);
-        this.load();
+        if (this.profileId() === profileId) this.load(profileId);
+        this.changed.emit();
       },
       error: (response: HttpErrorResponse) => this.fail(response, 'No se pudo eliminar el reflector.')
     });
@@ -160,5 +194,11 @@ export class ReflectorAdminComponent {
   private fail(response: HttpErrorResponse, message: string): void {
     this.busy.set(false);
     this.error.set(response.error?.message || message);
+  }
+
+  private reflectorUrl(profileId: string): string {
+    return profileId
+      ? `${this.base}/api/profiles/${encodeURIComponent(profileId)}/reflectors`
+      : this.url;
   }
 }
