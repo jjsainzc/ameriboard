@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
 import { BehaviorSubject, Subject, Observable, interval, merge, switchMap, exhaustMap, startWith, catchError, of, tap, map, shareReplay } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ReflectorDashboardData, YsfStation, YsfActivity, DmrActivity, DVSwitchActivity, DVSwitchBridge, EchoLinkStation, EchoLinkLastHeard } from '../models/reflector.model';
+import { ReflectorDashboardData, YsfStation, YsfActivity, DmrActivity, DVSwitchActivity, DVSwitchBridge, EchoLinkStation, EchoLinkLastHeard, OwnReflector } from '../models/reflector.model';
 
 export const DEFAULT_NXDN_TITLE = 'Estaciones o gateways conectados NXDN';
 export const DEFAULT_ECHOLINK_TITLE = 'EchoLink conectado';
@@ -63,6 +63,7 @@ interface BackendStatusRaw {
     lastHeard?: Array<{ callsign: string; duration: string; ago: string; rxTime?: string; target?: string; gateway?: string }> | null;
   } | null;
   dvSwitchBridges?: DVSwitchBridge[] | null;
+  ownReflectors?: OwnReflector[] | null;
   ysfReflectorInfo?: { available?: boolean; id?: string; name?: string; description?: string; port?: string } | null;
   pysfReflector?: {
     available?: boolean;
@@ -243,6 +244,7 @@ export class ReflectorService {
     }));
 
     return {
+      ownReflectors: raw.ownReflectors ?? [],
       ysfAvailable: raw.ysfAvailable !== false,
       ysfTrafficAvailable: raw.ysfTrafficAvailable ?? raw.ysfAvailable !== false,
       ysfReflectorInfo: {

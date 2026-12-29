@@ -90,6 +90,17 @@ func decodeYSFHeader(packet []byte) (ysfHeader, bool) {
 	return ysfHeader{frameType: raw[0] >> 6, dataType: raw[2] & 3}, true
 }
 
+// decodeYSFVoice convierte un paquete DN/VD2 en PCM de 8 kHz.
+func decodeYSFVoice(codec *mbelib.Decoder, packet []byte) []byte {
+	frames := ysfVoiceFrames(packet)
+	pcm := make([]byte, 0, len(frames)*320)
+	for _, frame := range frames {
+		samples := codec.Decode(frame)
+		pcm = append(pcm, samples[:]...)
+	}
+	return pcm
+}
+
 func ysfVoiceFrames(packet []byte) [][49]byte {
 	frames := make([][49]byte, 5)
 	for frame := range frames {

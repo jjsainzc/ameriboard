@@ -4,6 +4,7 @@ import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { ReflectorAdminComponent } from '../reflector-admin/reflector-admin.component';
 import { DEFAULT_ECHOLINK_TITLE, DEFAULT_MONITORING, DEFAULT_NXDN_TITLE, MonitoringOptions, normalizeNXDNTitle, SiteProfile } from '../../core/services/reflector.service';
 
 interface MainSettings {
@@ -17,7 +18,7 @@ interface MainSettings {
 
 @Component({
   selector: 'app-site-admin',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, ReflectorAdminComponent],
   templateUrl: './site-admin.component.html',
   styles: `
     :host { display: block; min-height: 100vh; padding: 1.5rem; background: #0b0e17; color: #e2e8f0; }

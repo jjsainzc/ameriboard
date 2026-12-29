@@ -76,7 +76,45 @@ export interface PysfReflectorData {
   gatewayActivity?: YsfActivity[];
 }
 
+export interface OwnReflectorStation {
+  callsign: string;
+  ip: string;
+  address: string;
+  since: string;
+  lastActivity?: string;
+  lastCallsign?: string;
+  type?: string;
+  muted: boolean;
+}
+
+export interface OwnReflectorActivity {
+  time: string;
+  callsign: string;
+  gateway: string;
+  duration: string;
+  via?: string;
+  ago?: string;
+  target?: string;
+  loss?: string;
+  muted: boolean;
+}
+
+/** Instancia del reflector YSF propio de Ameriboard. */
+export interface OwnReflector {
+  id: string;
+  name: string;
+  description: string;
+  number: string;
+  port: number;
+  bridgeGroup?: string;
+  running: boolean;
+  transmitting?: string;
+  connected: OwnReflectorStation[];
+  lastHeard: OwnReflectorActivity[];
+}
+
 export interface ReflectorDashboardData {
+  ownReflectors?: OwnReflector[];
   ysfAvailable: boolean;
   ysfTrafficAvailable: boolean;
   ysfReflectorInfo: YsfReflectorInfo;

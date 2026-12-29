@@ -1,0 +1,61 @@
+<h2>Reflectores YSF propios</h2>
+<p>Cada instancia escucha en su propio puerto UDP (ábrelo en el cortafuegos) y tiene su tarjeta en el dashboard mientras el monitoreo YSF esté activado. Las instancias con el mismo grupo puente comparten el audio.</p>
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+@for (instance of instances(); track instance.id) {
+  <div class="instance">
+    <strong>{{ instance.name }}</strong>
+    <span>Puerto {{ instance.port }} · {{ !instance.enabled ? 'Deshabilitado' : instance.running ? 'En ejecución' : 'Detenido' }}
+      @if (instance.bridgeGroup) { · puente «{{ instance.bridgeGroup }}» }
+    </span>
+    @if (instance.error) { <span class="error">{{ instance.error }}</span> }
+    <div class="actions">
+      <button type="button" class="btn-dark" data-icon="✎" [disabled]="busy()" (click)="edit(instance)">Editar</button>
+      <button type="button" class="btn-dark btn-dark-danger" data-icon="🗑" [disabled]="busy()" (click)="deleting.set(instance.id)">Eliminar</button>
+    </div>
+    @if (deleting() === instance.id) {
+      <p>¿Eliminar este reflector y su lista de moderación?</p>
+      <div class="actions">
+        <button type="button" class="btn-dark btn-dark-danger" data-icon="🗑" [disabled]="busy()" (click)="remove(instance.id)">Confirmar eliminación</button>
+        <button type="button" class="btn-dark" data-icon="✕" [disabled]="busy()" (click)="deleting.set(null)">Cancelar</button>
+      </div>
+    }
+  </div>
+} @empty {
+  <p>No hay reflectores propios configurados.</p>
+}
+
+@if (editing() === null) {
+  <button type="button" class="btn-dark" data-icon="➕" (click)="add()">Agregar reflector</button>
+} @else {
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <h3>{{ editing() ? 'Editar reflector' : 'Nuevo reflector' }}</h3>
+    <label for="reflector-name">Nombre (máximo 16 caracteres, sin acentos)
+      <input id="reflector-name" formControlName="name" maxlength="16" required />
+    </label>
+    <label for="reflector-description">Descripción (máximo 14 caracteres)
+      <input id="reflector-description" formControlName="description" maxlength="14" />
+    </label>
+    <label for="reflector-port">Puerto UDP
+      <input id="reflector-port" type="number" formControlName="port" min="1024" max="65535" required />
+    </label>
+    <label for="reflector-number">Número de reflector (0 = automático)
+      <input id="reflector-number" type="number" formControlName="number" min="0" max="99999" required />
+    </label>
+    <label for="reflector-bridge">Grupo puente (vacío = sin puente)
+      <input id="reflector-bridge" formControlName="bridgeGroup" maxlength="24" list="reflector-groups" />
+    </label>
+    <datalist id="reflector-groups">
+      @for (group of bridgeGroups(); track group) { <option [value]="group"></option> }
+    </datalist>
+    <label for="reflector-timeout">Tiempo máximo de transmisión en segundos (0 = sin límite)
+      <input id="reflector-timeout" type="number" formControlName="txTimeout" min="0" max="3600" required />
+    </label>
+    <label class="check"><input type="checkbox" formControlName="checkCallsign" /> Exigir indicativos con formato válido</label>
+    <label class="check"><input type="checkbox" formControlName="enabled" /> Habilitado</label>
+    <div class="actions">
+      <button type="submit" class="btn-dark btn-dark-primary" data-icon="💾" [disabled]="busy() || form.invalid">Guardar reflector</button>
+      <button type="button" class="btn-dark" data-icon="✕" [disabled]="busy()" (click)="editing.set(null)">Cancelar</button>
+    </div>
+  </form>
+}

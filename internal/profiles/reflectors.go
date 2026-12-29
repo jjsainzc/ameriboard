@@ -1,0 +1,226 @@
+package profiles
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"ameriboard/internal/monitoring"
+	"ameriboard/internal/reflectorlive"
+	"ameriboard/internal/ysfreflector"
+
+	"github.com/labstack/echo/v4"
+)
+
+// Los reflectores propios usan un modo de escucha por instancia: "reflector:<id>".
+const reflectorLivePrefix = "reflector:"
+
+var reflectorID = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+func (h *Handler) SetYSFReflectors(manager *ysfreflector.Manager) {
+	h.ownReflectors = manager
+}
+
+func (h *Handler) SetYSFReflectorsLive(relays *reflectorlive.Relays) {
+	h.ownLive = relays
+}
+
+func (h *Handler) registerReflectors(group *echo.Group) {
+	group.GET("/api/admin/reflectors", h.listReflectors)
+	group.POST("/api/admin/reflectors", h.saveReflector)
+	group.PUT("/api/admin/reflectors/:rid", h.saveReflector)
+	group.DELETE("/api/admin/reflectors/:rid", h.deleteReflector)
+	group.POST("/api/admin/reflectors/:rid/action", h.reflectorAction)
+	group.POST("/api/profiles/:id/reflectors/:rid/action", h.profileReflectorAction)
+	group.GET("/api/reflectors/:rid/listen-live", h.localReflectorLive)
+	group.GET("/api/reflectors/:rid/listen-live/status", h.localReflectorLiveStatus)
+	group.GET("/api/profiles/:id/reflectors/:rid/listen-live", h.profileReflectorLive)
+	group.GET("/api/profiles/:id/reflectors/:rid/listen-live/status", h.profileReflectorLiveStatus)
+}
+
+func reflectorError(err error) error {
+	switch {
+	case errors.Is(err, ysfreflector.ErrNotFound):
+		return echo.NewHTTPError(http.StatusNotFound, "Reflector no encontrado")
+	case errors.Is(err, ysfreflector.ErrInvalid):
+		return echo.NewHTTPError(http.StatusBadRequest, strings.TrimPrefix(err.Error(), ysfreflector.ErrInvalid.Error()+": "))
+	default:
+		return echo.NewHTTPError(http.StatusInternalServerError, "No se pudo guardar el reflector").SetInternal(err)
+	}
+}
+
+func (h *Handler) reflectorManager() (*ysfreflector.Manager, error) {
+	if h.ownReflectors == nil {
+		return nil, echo.NewHTTPError(http.StatusServiceUnavailable, "El reflector YSF propio no está disponible; revisa el registro de Ameriboard")
+	}
+	return h.ownReflectors, nil
+}
+
+func (h *Handler) listReflectors(c echo.Context) error {
+	if !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	manager, err := h.reflectorManager()
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, manager.List())
+}
+
+func (h *Handler) saveReflector(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	manager, err := h.reflectorManager()
+	if err != nil {
+		return err
+	}
+	var cfg ysfreflector.Config
+	if err := decodeBody(c, &cfg); err != nil {
+		return echo.ErrBadRequest
+	}
+	cfg.ID = c.Param("rid")
+	view, err := manager.Save(cfg)
+	if err != nil {
+		return reflectorError(err)
+	}
+	return c.JSON(http.StatusOK, view)
+}
+
+func (h *Handler) deleteReflector(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	manager, err := h.reflectorManager()
+	if err != nil {
+		return err
+	}
+	if err := manager.Delete(c.Param("rid")); err != nil {
+		return reflectorError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *Handler) reflectorAction(c echo.Context) error {
+	if !h.adminActionAuthorized(c) {
+		return echo.ErrUnauthorized
+	}
+	manager, err := h.reflectorManager()
+	if err != nil {
+		return err
+	}
+	var action ysfreflector.Action
+	if err := decodeBody(c, &action); err != nil {
+		return echo.ErrBadRequest
+	}
+	view, err := manager.Moderate(c.Param("rid"), action)
+	if err != nil {
+		return reflectorError(err)
+	}
+	if action.Action != "rules" {
+		c.Logger().Infof("Reflector YSF %q: acción=%q indicativo=%q ip=%q estación=%q", view.Name, action.Action, action.Callsign, action.IP, action.Address)
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, view)
+}
+
+func (h *Handler) profileReflectorAction(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	if !reflectorID.MatchString(c.Param("rid")) {
+		return echo.ErrNotFound
+	}
+	var action ysfreflector.Action
+	if err := decodeBody(c, &action); err != nil {
+		return echo.ErrBadRequest
+	}
+	body, err := json.Marshal(action)
+	if err != nil {
+		return err
+	}
+	profiles, err := h.store.list()
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "No se pueden leer los perfiles").SetInternal(err)
+	}
+	for _, profile := range profiles {
+		if profile.ID != c.Param("id") {
+			continue
+		}
+		if profile.Password == "" {
+			return echo.NewHTTPError(http.StatusBadGateway, "El perfil remoto requiere una contraseña de administrador")
+		}
+		req, err := http.NewRequestWithContext(c.Request().Context(), http.MethodPost,
+			profile.URL+"/api/admin/reflectors/"+c.Param("rid")+"/action", bytes.NewReader(body))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "Dirección del sitio inválida").SetInternal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.SetBasicAuth("", profile.Password)
+		response, err := h.client.Do(req)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadGateway, "No se puede conectar al sitio remoto").SetInternal(err)
+		}
+		defer response.Body.Close()
+		data, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+		if err != nil || !json.Valid(data) {
+			return echo.NewHTTPError(http.StatusBadGateway, "Respuesta inválida del sitio remoto")
+		}
+		status := response.StatusCode
+		// Un 401 remoto no debe cerrar la sesión local.
+		if status != http.StatusOK && status != http.StatusBadRequest && status != http.StatusNotFound {
+			status = http.StatusBadGateway
+		}
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return c.Blob(status, echo.MIMEApplicationJSON, data)
+	}
+	return echo.ErrNotFound
+}
+
+func (h *Handler) localReflectorEnabled(c echo.Context) error {
+	h.mu.Lock()
+	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
+	h.mu.Unlock()
+	if !enabled || !reflectorID.MatchString(c.Param("rid")) {
+		return echo.ErrNotFound
+	}
+	if h.ownLive == nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Listen Live no está disponible")
+	}
+	return nil
+}
+
+func (h *Handler) localReflectorLive(c echo.Context) error {
+	if err := h.localReflectorEnabled(c); err != nil {
+		return err
+	}
+	return serveLive(c, h.ownLive.Source(c.Param("rid")))
+}
+
+func (h *Handler) localReflectorLiveStatus(c echo.Context) error {
+	if err := h.localReflectorEnabled(c); err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	// Cada oyente tiene su propia copia del audio, así que nunca hay una conexión compartida.
+	return c.JSON(http.StatusOK, listenLiveStatus{UnsupportedMode: h.ownLive.UnsupportedMode(c.Param("rid"))})
+}
+
+func (h *Handler) profileReflectorLive(c echo.Context) error {
+	if !reflectorID.MatchString(c.Param("rid")) {
+		return echo.ErrNotFound
+	}
+	return h.profileLive(c, liveMode(reflectorLivePrefix+c.Param("rid")))
+}
+
+func (h *Handler) profileReflectorLiveStatus(c echo.Context) error {
+	if !reflectorID.MatchString(c.Param("rid")) {
+		return echo.ErrNotFound
+	}
+	return h.profileLiveStatus(c, liveMode(reflectorLivePrefix+c.Param("rid")))
+}

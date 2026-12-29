@@ -310,12 +310,7 @@ func (s *Service) run(current *stream) {
 			s.mu.Lock()
 			s.unsupportedUntil = time.Time{}
 			s.mu.Unlock()
-			frames := ysfVoiceFrames(buf[:n])
-			pcm = make([]byte, 0, len(frames)*320)
-			for _, frame := range frames {
-				samples := current.codec.Decode(frame)
-				pcm = append(pcm, samples[:]...)
-			}
+			pcm = decodeYSFVoice(current.codec, buf[:n])
 		} else {
 			if n != 43 || !bytes.Equal(buf[:5], []byte("NXDND")) || buf[9]&2 != 0 {
 				continue

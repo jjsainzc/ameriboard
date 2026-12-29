@@ -23,6 +23,7 @@ import (
 	"ameriboard/internal/reflectorlive"
 	"ameriboard/internal/routes"
 	"ameriboard/internal/web"
+	"ameriboard/internal/ysfreflector"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -122,6 +123,19 @@ func run() error {
 		return fmt.Errorf("restaurar conexiones permanentes de EchoLink: %w", err)
 	}
 	sites := profiles.NewHandler(store)
+	// Un fallo del reflector propio no impide arrancar el panel.
+	ownReflectors, err := ysfreflector.NewManager(*stateDir)
+	if err != nil {
+		log.Printf("Reflector YSF propio no disponible: %v", err)
+	} else {
+		ownReflectors.Start()
+		defer ownReflectors.Close()
+		sites.SetYSFReflectors(ownReflectors)
+		reflector.SetOwnReflectors(ownReflectors.Statuses)
+		if cfg.ListenLiveEnabled {
+			sites.SetYSFReflectorsLive(reflectorlive.NewRelays(ownReflectors.Subscribe))
+		}
+	}
 	if cfg.ListenLiveEnabled {
 		nxdnLive := reflectorlive.New("/etc/NXDNReflector.ini")
 		sites.SetNXDNLive(nxdnLive)

@@ -37,6 +37,7 @@ describe('SiteAdminComponent', () => {
     http.expectOne(request => request.method === 'GET' && request.url.endsWith('/api/admin/settings'))
       .flush({ title: 'Ameriboard', subtitle: 'Panel de monitoreo de YSF, EchoLink y DVSwitch', dvSwitchTitle: 'Actividad digital vía DVSwitch' });
     fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
     expect(fixture.nativeElement.textContent).toContain('Administrador creado');
     expect(component.setupForm.value.password).toBe('');
     expect(component.mainSettingsForm.value.title).toBe('Ameriboard');
@@ -59,6 +60,7 @@ describe('SiteAdminComponent', () => {
         title: 'Título original', subtitle: 'Subtítulo original', dvSwitchTitle: 'Actividad digital vía DVSwitch'
       });
     fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
     component.mainSettingsForm.setValue({
       title: 'Título actualizado', subtitle: 'Nuevo subtítulo', dvSwitchTitle: 'Actividad local', nxdnTitle: 'NXDN local',
       echolinkTitle: 'EchoLink local',
@@ -182,6 +184,7 @@ describe('SiteAdminComponent', () => {
     http.expectOne(request => request.url.endsWith('/api/admin/settings'))
       .flush({ title: 'Local', subtitle: '', dvSwitchTitle: 'Actividad' });
     fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
     const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
     dialog.showModal = () => dialog.setAttribute('open', '');
     dialog.close = () => dialog.removeAttribute('open');

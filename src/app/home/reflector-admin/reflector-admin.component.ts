@@ -1,0 +1,118 @@
+import { DOCUMENT } from '@angular/common';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+
+export interface ReflectorInstance {
+  id: string;
+  name: string;
+  description: string;
+  number: number;
+  port: number;
+  enabled: boolean;
+  bridgeGroup: string;
+  txTimeout: number;
+  checkCallsign: boolean;
+  running: boolean;
+  error?: string;
+}
+
+/** Alta, baja y configuración de las instancias del reflector YSF propio. */
+@Component({
+  selector: 'app-reflector-admin',
+  imports: [ReactiveFormsModule],
+  templateUrl: './reflector-admin.component.html',
+  styleUrl: './reflector-admin.component.scss'
+})
+export class ReflectorAdminComponent {
+  private readonly http = inject(HttpClient);
+  private readonly fb = inject(FormBuilder).nonNullable;
+  private readonly document = inject(DOCUMENT);
+  private readonly url = `${(this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '')}/api/admin/reflectors`;
+  private readonly options = { headers: new HttpHeaders({ 'X-Ameriboard-Request': '1' }) };
+
+  readonly instances = signal<ReflectorInstance[]>([]);
+  readonly bridgeGroups = computed(() => [...new Set(this.instances().map(item => item.bridgeGroup).filter(Boolean))]);
+  /** null: formulario cerrado; '': instancia nueva. */
+  readonly editing = signal<string | null>(null);
+  readonly deleting = signal<string | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal('');
+
+  readonly form = this.fb.group({
+    name: ['', [Validators.required, Validators.maxLength(16), Validators.pattern(/^[ -~]*\S[ -~]*$/)]],
+    description: ['', [Validators.maxLength(14), Validators.pattern(/^[ -~]*$/)]],
+    number: [0, [Validators.required, Validators.min(0), Validators.max(99999)]],
+    port: [42002, [Validators.required, Validators.min(1024), Validators.max(65535)]],
+    enabled: [true],
+    bridgeGroup: ['', [Validators.maxLength(24), Validators.pattern(/^[A-Za-z0-9 _-]*$/)]],
+    txTimeout: [180, [Validators.required, Validators.min(0), Validators.max(3600)]],
+    checkCallsign: [true]
+  });
+
+  constructor() { this.load(); }
+
+  load(): void {
+    this.http.get<ReflectorInstance[]>(this.url).subscribe({
+      next: instances => this.instances.set(instances ?? []),
+      error: (response: HttpErrorResponse) => this.fail(response, 'No se pudieron cargar los reflectores.')
+    });
+  }
+
+  add(): void {
+    const used = new Set(this.instances().map(item => item.port));
+    let port = 42002;
+    while (used.has(port)) port++;
+    this.form.reset({ port });
+    this.open('');
+  }
+
+  edit(instance: ReflectorInstance): void {
+    const { id, running, error, ...config } = instance;
+    this.form.reset(config);
+    this.open(id);
+  }
+
+  save(): void {
+    const id = this.editing();
+    if (id === null || this.busy() || this.form.invalid) return;
+    this.busy.set(true);
+    this.error.set('');
+    const body = this.form.getRawValue();
+    const request = id
+      ? this.http.put(`${this.url}/${encodeURIComponent(id)}`, { id, ...body }, this.options)
+      : this.http.post(this.url, body, this.options);
+    request.subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.editing.set(null);
+        this.load();
+      },
+      error: (response: HttpErrorResponse) => this.fail(response, 'No se pudo guardar el reflector.')
+    });
+  }
+
+  remove(id: string): void {
+    this.busy.set(true);
+    this.error.set('');
+    this.http.delete(`${this.url}/${encodeURIComponent(id)}`, this.options).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.deleting.set(null);
+        this.load();
+      },
+      error: (response: HttpErrorResponse) => this.fail(response, 'No se pudo eliminar el reflector.')
+    });
+  }
+
+  private open(id: string): void {
+    this.error.set('');
+    this.deleting.set(null);
+    this.editing.set(id);
+  }
+
+  private fail(response: HttpErrorResponse, message: string): void {
+    this.busy.set(false);
+    this.error.set(response.error?.message || message);
+  }
+}

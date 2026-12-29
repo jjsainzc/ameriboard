@@ -93,9 +93,9 @@
     </header>
 
     <!-- Tarjetas KPI superiores -->
-    @if (d.ysfAvailable || d.pysfReflector.available || d.nxdnReflector.available || d.dmrAvailable || d.echolinkAvailable) {
+    @if (d.ysfAvailable || d.pysfReflector.available || d.ownReflectors?.length || d.nxdnReflector.available || d.dmrAvailable || d.echolinkAvailable) {
     <section class="kpi-grid">
-      @if (d.ysfAvailable || d.pysfReflector.available) {
+      @if (d.ysfAvailable || d.pysfReflector.available || d.ownReflectors?.length) {
       <div class="kpi-card border-cyan ysf-connected-kpi">
         <span class="kpi-label">CONECTADOS YSF AHORA</span>
         <span class="kpi-value">{{ ysfConnectedCount() }}</span>
@@ -301,6 +301,10 @@
         </div>
       </section>
     </details>
+    }
+
+    @for (reflector of d.ownReflectors; track reflector.id) {
+      <app-own-reflector [reflector]="reflector" [isAdmin]="echolinkAdmin()" [profileId]="selectedProfileId()" (changed)="refresh()" />
     }
 
     @if (d.nxdnReflector.available) {

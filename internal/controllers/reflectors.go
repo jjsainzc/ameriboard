@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"ameriboard/internal/monitoring"
+	"ameriboard/internal/ysfreflector"
 
 	"github.com/labstack/echo/v4"
 )
@@ -111,6 +112,7 @@ type ReflectorConfig struct {
 	BridgeConfigDir       string
 	Monitoring            *monitoring.Options
 	ListenLiveStation     func() string
+	OwnReflectors         func() []ysfreflector.Status
 }
 
 type ReflectorService struct {
@@ -153,6 +155,12 @@ func (s *ReflectorService) SetDashboardSettings(title, subtitle, dvSwitchTitle, 
 func (s *ReflectorService) SetListenLiveStation(station func() string) {
 	s.mu.Lock()
 	s.cfg.ListenLiveStation = station
+	s.mu.Unlock()
+}
+
+func (s *ReflectorService) SetOwnReflectors(statuses func() []ysfreflector.Status) {
+	s.mu.Lock()
+	s.cfg.OwnReflectors = statuses
 	s.mu.Unlock()
 }
 
@@ -281,6 +289,7 @@ type CombinedActivity24h struct {
 }
 
 type DashboardStatusResponse struct {
+	OwnReflectors         []ysfreflector.Status `json:"ownReflectors,omitempty"`
 	Header                HeaderInfo            `json:"header"`
 	DVSwitchTitle         string                `json:"dvSwitchTitle"`
 	NXDNTitle             string                `json:"nxdnTitle"`
@@ -1753,6 +1762,10 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		ysfReflectorInfo.Available = ysfAvailable
 		pysfReflector = readPYSFReflectorStatus(c.Request().Context(), cfg, now, s.processRoot)
 	}
+	var ownReflectors []ysfreflector.Status
+	if options.YSF && cfg.OwnReflectors != nil {
+		ownReflectors = cfg.OwnReflectors()
+	}
 	var nxdnReflector NXDNReflectorData
 	if options.NXDN {
 		var nxdnErr error
@@ -1773,6 +1786,7 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		NXDNReflector:    nxdnReflector,
 		YSFReflectorInfo: ysfReflectorInfo,
 		PYSFReflector:    pysfReflector,
+		OwnReflectors:    ownReflectors,
 		Header: HeaderInfo{
 			Title: cfg.Title,
 			Subtitle: strings.NewReplacer("{ysf_reflector}", cfg.YSFReflector, "{tgif_tg}", cfg.TGIFTalkgroup).Replace(cfg.Subtitle) +

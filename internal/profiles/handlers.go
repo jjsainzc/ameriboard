@@ -22,6 +22,7 @@ import (
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
 	"ameriboard/internal/reflectorlive"
+	"ameriboard/internal/ysfreflector"
 
 	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
@@ -49,6 +50,8 @@ type Handler struct {
 	ysfLive         *reflectorlive.Service
 	pysfLive        *reflectorlive.Service
 	dvSwitchLive    *dvswitchlive.Service
+	ownReflectors   *ysfreflector.Manager
+	ownLive         *reflectorlive.Relays
 }
 
 type EchoLinkAction struct {
@@ -204,6 +207,7 @@ func publicDial(ctx context.Context, network, address string) (net.Conn, error) 
 
 func (h *Handler) Register(group *echo.Group, basePath string, status echo.HandlerFunc) {
 	h.cookiePath = strings.TrimRight(basePath, "/") + "/"
+	h.registerReflectors(group)
 	group.GET("/api/profiles", h.publicProfiles)
 	group.GET("/api/profiles/:id/status", h.profileStatus)
 	group.GET("/api/listen-live", h.localListenLive)

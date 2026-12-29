@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"ameriboard/internal/monitoring"
@@ -119,6 +120,9 @@ func (h *Handler) profileDVSwitchLiveStatus(c echo.Context) error {
 }
 
 func livePath(mode liveMode) string {
+	if id, own := strings.CutPrefix(string(mode), reflectorLivePrefix); own {
+		return "/api/reflectors/" + id + "/listen-live"
+	}
 	switch mode {
 	case nxdnLive:
 		return "/api/nxdn-listen-live"
@@ -134,6 +138,9 @@ func livePath(mode liveMode) string {
 }
 
 func liveEnabled(options monitoring.Options, mode liveMode) bool {
+	if strings.HasPrefix(string(mode), reflectorLivePrefix) {
+		return options.YSF
+	}
 	switch mode {
 	case nxdnLive:
 		return options.NXDN

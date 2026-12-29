@@ -99,6 +99,12 @@ export class ListenLiveComponent {
   private static playing?: ListenLiveComponent;
   readonly profileId = input('');
   readonly mode = input<'echolink' | 'nxdn' | 'ysf' | 'pysf' | 'dvswitch'>('echolink');
+  /** Instancia del reflector propio; usar junto con mode="ysf". */
+  readonly reflectorId = input('');
+  private readonly endpoint = computed(() => {
+    if (this.reflectorId()) return `reflectors/${encodeURIComponent(this.reflectorId())}/listen-live`;
+    return this.mode() === 'echolink' ? 'listen-live' : `${this.mode()}-listen-live`;
+  });
   readonly active = signal(false);
   readonly level = signal(-60);
   readonly levelZone = computed(() => this.level() < -33 ? 'low' : this.level() <= -14 ? 'good' : 'high');
@@ -125,7 +131,7 @@ export class ListenLiveComponent {
     });
     effect((onCleanup) => {
       const profile = this.profileId();
-      const mode = this.mode();
+      const endpoint = this.endpoint();
       this.stop();
       this.sharedActive.set(false);
       this.unsupportedMode.set(false);
@@ -133,7 +139,6 @@ export class ListenLiveComponent {
       const abort = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
-      const endpoint = mode === 'echolink' ? 'listen-live' : `${mode}-listen-live`;
       const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/${endpoint}/status` : `/api/${endpoint}/status`;
       const checkStatus = async () => {
         try {
@@ -187,7 +192,7 @@ export class ListenLiveComponent {
       await context.resume();
       const base = (this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '');
       const profile = this.profileId();
-      const endpoint = this.mode() === 'echolink' ? 'listen-live' : `${this.mode()}-listen-live`;
+      const endpoint = this.endpoint();
       const path = profile ? `/api/profiles/${encodeURIComponent(profile)}/${endpoint}` : `/api/${endpoint}`;
       const response = await fetch(base + path, { signal: abort.signal, cache: 'no-store' });
       if (!response.ok || !response.body) {

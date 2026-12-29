@@ -5,6 +5,9 @@
 Aplicación Angular servida por Go como un único binario, sin archivos web externos
 en tiempo de ejecución.
 
+Además de monitorear, incluye un [reflector YSF propio](#reflector-ysf-propio)
+escrito en Go, con varias instancias, moderación y escucha en vivo.
+
 ## Índice
 
 - [Instalación](#instalación)
@@ -15,6 +18,14 @@ en tiempo de ejecución.
   - [Escucha en vivo de YSF C++ y pYSF](#escucha-en-vivo-de-ysf-c-y-pysf)
   - [Escucha en vivo de NXDN](#escucha-en-vivo-de-nxdn)
   - [Escucha en vivo de EchoLink](#escucha-en-vivo-de-echolink)
+- [Reflector YSF propio](#reflector-ysf-propio)
+  - [Crear un reflector](#crear-un-reflector)
+  - [Conectar una Pi-Star](#conectar-una-pi-star)
+  - [Tarjeta del dashboard](#tarjeta-del-dashboard)
+  - [Moderación](#moderación)
+  - [Puentes entre instancias](#puentes-entre-instancias)
+  - [Escucha en vivo](#escucha-en-vivo)
+  - [Archivos y problemas frecuentes](#archivos-y-problemas-frecuentes)
 - [Sitios remotos y perfiles](#sitios-remotos-y-perfiles)
 - [Instalación como servicio](#instalación-como-servicio)
   - [Proxy inverso](#proxy-inverso)
@@ -182,9 +193,10 @@ el proceso YSF en un socket UDP; de lo contrario se muestra `—`. Para pYSF se
 busca el INI en el `ExecStart` del servicio configurado y, si no se encuentra,
 se usa `pysf_reflector_config`; de él se leen nombre, ID, descripción, puerto y
 ruta de logs.
-Las secciones del reflector C++ y de pYSF son independientes. Una sola tarjeta
-«CONECTADOS YSF AHORA» suma las conexiones de los reflectores activos y se oculta
-si ninguno está activo.
+Las secciones del reflector C++, de pYSF y del
+[reflector propio](#reflector-ysf-propio) son independientes. Una sola tarjeta
+«CONECTADOS YSF AHORA» suma las conexiones de todos ellos y se oculta si no hay
+ninguno.
 En sus tablas de conectados, «Gateway» identifica la conexión y «Indicativo»
 muestra cada origen con transmisión reciente asociada a esa conexión, con su última
 actividad por pareja indicativo–gateway. Estas filas no representan conexiones adicionales.
@@ -431,6 +443,152 @@ indicativos u otros datos sensibles del servicio: revísala antes de compartirla
 Un proceso finalizado no garantiza por sí solo que theBridge haya aceptado la
 operación; revisa la respuesta registrada.
 
+## Reflector YSF propio
+
+Ameriboard incluye un reflector YSF escrito en Go que se ejecuta dentro del mismo
+servicio: no hay que instalar otro programa ni crear archivos INI. Es
+independiente de YSFReflector (C++) y pYSFReflector (Python), cuyo monitoreo se
+mantiene. Permite:
+
+- varias instancias a la vez, cada una en su puerto UDP y con su propia tarjeta;
+- silenciar, desconectar y banear estaciones desde el dashboard;
+- escuchar en vivo desde el navegador;
+- unir el audio de varias instancias, si se desea.
+
+### Crear un reflector
+
+1. Inicia sesión con el botón **Admin** y entra en **Administrar sitios →
+   Reflectores YSF propios**.
+2. Pulsa **Agregar reflector**, indica al menos el nombre y el puerto UDP, y
+   pulsa **Guardar reflector**.
+3. Abre ese puerto UDP en el cortafuegos y, si hay NAT, redirígelo en el router.
+   El proxy web (Apache o Nginx) no interviene en este tráfico.
+
+Cada instancia necesita un puerto distinto y libre. YSFGateway y otros
+reflectores suelen usar el `42000` y siguientes; para ver los ocupados:
+
+```bash
+sudo ss -lunp
+```
+
+Si el puerto está ocupado, al guardar se muestra un error y no se aplica el cambio.
+
+| Opción | Efecto |
+| --- | --- |
+| Nombre | Obligatorio, hasta 16 caracteres sin acentos. |
+| Descripción | Hasta 14 caracteres sin acentos. |
+| Puerto UDP | Entre 1024 y 65535, distinto en cada instancia. |
+| Número | Identificador de hasta 5 cifras; `0` lo calcula a partir del nombre. |
+| Grupo puente | Las instancias con el mismo grupo comparten el audio. Vacío: sin puente. |
+| Tiempo máximo de transmisión | En segundos, hasta 3600; `0` no limita. |
+| Exigir indicativos con formato válido | No transmite el audio de indicativos mal formados. |
+| Habilitado | Arranca o detiene la instancia sin borrar su configuración. |
+
+Se admiten hasta 20 instancias. **Editar** y **Eliminar** están en la misma
+ventana; eliminar una instancia borra también sus reglas de moderación. La
+instancia no se registra en los directorios públicos de reflectores.
+
+### Conectar una Pi-Star
+
+El reflector no figura en las listas públicas, así que hay que añadirlo a mano.
+En la Pi-Star (por SSH), agrega una línea a `/root/YSFHosts.txt` con el número
+de 5 cifras que muestra la tarjeta, el nombre, la descripción, la dirección del
+servidor y el puerto:
+
+```text
+12345;MIREFLECTOR;Mi reflector;servidor.ejemplo.org;42002;000;
+```
+
+```bash
+rpi-rw
+sudo nano /root/YSFHosts.txt
+sudo HostFilesUpdate.sh
+sudo systemctl restart ysfgateway.service
+```
+
+Después selecciona el reflector en el gestor de enlaces YSF del panel de la
+Pi-Star. Si ambos equipos están en la misma red local, puedes usar la IP local
+del servidor.
+
+### Tarjeta del dashboard
+
+Cada instancia habilitada tiene una sección **Yaesu System Fusion / C4FM
+(Go version)** con su número, descripción, puerto y grupo puente. Las tarjetas
+requieren que el monitoreo **YSF** del sitio esté activado. Se actualizan cada
+5 segundos y sus conexiones se suman a **CONECTADOS YSF AHORA**.
+
+- **Estaciones conectadas:** indicativo, gateway, IP, tipo («Puente» para
+  conexiones desde el propio servidor, «Estación» para las demás) y última
+  actividad. Las IP son visibles para quienes puedan ver el dashboard. Una
+  estación que deja de responder durante 60 segundos se retira.
+- **Últimos escuchados:** hace cuánto, indicativo, destino, gateway, duración y
+  pérdida estimada de tramas. Solo es informativo; guarda hasta 100
+  transmisiones por instancia, también tras reiniciar.
+
+### Moderación
+
+Con sesión de administrador, la tabla de conectados ofrece estas acciones:
+
+| Acción | Efecto |
+| --- | --- |
+| 🔇 Mutear / 🔊 Desmutear | La estación sigue conectada y escuchando, pero su audio no se transmite. |
+| ✖ Desconectar | La expulsa. Con `0` minutos (por defecto) puede volver enseguida; con hasta 1440 minutos se impide la reconexión durante ese tiempo. |
+| ⛔ Banear | Bloquea el indicativo y, si se marca, también la IP, hasta que se quite. |
+
+El desplegable **Moderación**, bajo las tablas, lista los silenciados, baneados
+y desconectados temporalmente, y ofrece **Quitar silencio**, **Quitar baneo** y
+**Permitir**. El baneo se recupera ahí.
+
+Algunos equipos, como la Pi-Star, vuelven a conectarse solos después de una
+desconexión. Para impedirlo, indica minutos de bloqueo o banea la estación.
+
+Los silenciados y baneados se conservan al reiniciar; los bloqueos temporales
+no. Una regla sin sufijo (`HC1AAA`) alcanza también a `HC1AAA-ND`. Las reglas
+son propias de cada instancia.
+
+Además, el reflector bloquea durante 30 segundos a quien supere el tiempo máximo
+de transmisión o inicie 10 transmisiones en 10 segundos.
+
+Desde un perfil remoto también se puede moderar, si el perfil tiene la
+contraseña de administrador de ese sitio.
+
+### Puentes entre instancias
+
+Escribe el mismo **Grupo puente** en dos o más instancias (no distingue
+mayúsculas). Lo que se transmite en una se oye en las demás, y aparece en sus
+últimos escuchados como **vía** la instancia de origen. El canal es único para
+todo el grupo: solo transmite una estación a la vez. Cada instancia aplica sus
+propias reglas al audio que recibe de las otras.
+
+Este puente solo une instancias del reflector propio de un mismo servidor, no
+con YSFReflector, pYSFReflector ni otras redes.
+
+### Escucha en vivo
+
+El botón **Escuchar en vivo** de cada tarjeta reproduce las transmisiones DN
+(V/D modo 2); otros modos, como VW, muestran un aviso. Requiere
+`listen_live_enabled` activado y sigue las mismas reglas de acceso que la
+[escucha de YSF C++ y pYSF](#escucha-en-vivo-de-ysf-c-y-pysf). No añade ninguna
+estación a la tabla de conectados.
+
+### Archivos y problemas frecuentes
+
+En el directorio de estado (por defecto `/var/lib/ameriboard`),
+`ysf-reflectors.json` guarda la configuración y la moderación, y
+`ysf-reflectors-heard.json` los últimos escuchados.
+
+| Síntoma | Qué revisar |
+| --- | --- |
+| No aparece la tarjeta | Instancia habilitada y monitoreo YSF activado. |
+| La tarjeta dice «detenido» | El error de la instancia en Admin y el registro del servicio. |
+| La Pi-Star no conecta | Cortafuegos, router, dirección y puerto; que no esté baneada o bloqueada. |
+| La Pi-Star rechaza el reflector | Repite la actualización de hosts y reinicia `ysfgateway`. |
+| Conecta pero no se le oye | Que no esté silenciada, que el canal esté libre y el formato del indicativo. |
+
+```bash
+sudo journalctl -u ameriboard.service -f
+```
+
 ## Sitios remotos y perfiles
 
 Cada instalación puede consultar otras instalaciones Ameriboard por HTTP o HTTPS. Un
@@ -466,8 +624,8 @@ Los cambios se aplican sin reiniciar el servicio y se guardan en el
 directorio de estado de Ameriboard; prevalecen sobre los valores del YAML o del
 entorno, sin modificar esos archivos.
 
-En **Modalidades a monitorear** se pueden activar o desactivar YSF (incluido
-pYSF), NXDN, EchoLink y DVSwitch. La actividad de las modalidades desactivadas
+En **Modalidades a monitorear** se pueden activar o desactivar YSF (incluidos
+pYSF y las tarjetas del reflector propio), NXDN, EchoLink y DVSwitch. La actividad de las modalidades desactivadas
 no se consulta ni se muestra. Los avisos de puentes configurados se mantienen
 visibles independientemente de las modalidades seleccionadas. Las instalaciones
 y perfiles existentes mantienen todas activadas por defecto. El registro

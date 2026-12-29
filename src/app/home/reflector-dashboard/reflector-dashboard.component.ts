@@ -10,6 +10,7 @@ import { ReflectorService, SiteProfile } from '../../core/services/reflector.ser
 import { EchoLinkStation, YsfActivity, YsfStation } from '../../core/models/reflector.model';
 import { TablePagination, TablePaginationComponent } from '../../shared/table-pagination/table-pagination.component';
 import { ListenLiveComponent } from '../../shared/listen-live/listen-live.component';
+import { OwnReflectorComponent } from '../own-reflector/own-reflector.component';
 
 interface EchoLinkPermanentConnection {
   target: string;
@@ -29,7 +30,7 @@ interface EchoLinkNodeSearchEntry {
 
 @Component({
   selector: 'app-reflector-dashboard',
-  imports: [RouterLink, DatePipe, ReactiveFormsModule, TablePaginationComponent, ListenLiveComponent],
+  imports: [RouterLink, DatePipe, ReactiveFormsModule, TablePaginationComponent, ListenLiveComponent, OwnReflectorComponent],
   templateUrl: './reflector-dashboard.component.html',
   styleUrl: './reflector-dashboard.components.scss',
   host: { '(document:click)': 'closeMenusOnOutsideClick($event)' }
@@ -52,7 +53,8 @@ export class ReflectorDashboardComponent implements OnInit {
   readonly ysfConnectedCount = computed(() => {
     const data = this.data();
     return (data?.ysfAvailable ? data.ysfConnected.length : 0)
-      + (data?.pysfReflector.available ? data.pysfReflector.connected.length : 0);
+      + (data?.pysfReflector.available ? data.pysfReflector.connected.length : 0)
+      + (data?.ownReflectors ?? []).reduce((total, item) => total + item.connected.length, 0);
   });
   readonly profiles = signal<SiteProfile[]>([]);
   readonly profilesError = signal('');

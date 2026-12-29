@@ -1,0 +1,156 @@
+@let r = reflector();
+<details class="dashboard-section ysf-section" open>
+  <summary class="dashboard-section-summary">
+    <span>Yaesu System Fusion / C4FM (Go version)</span>
+    <span class="section-reflector-info">
+      {{ r.number }}
+      @if (r.description) { · {{ r.description }} }
+      · puerto {{ r.port }}
+      @if (r.bridgeGroup) { · puente «{{ r.bridgeGroup }}» }
+      @if (!r.running) { · detenido }
+    </span>
+  </summary>
+
+  @if (error()) {
+    <p class="moderation-error" role="alert">{{ error() }}</p>
+  }
+
+  <section class="tables-grid-top">
+    <div class="panel-card">
+      <div class="panel-header">
+        <h2>{{ r.name }}</h2>
+        <span class="count-pill">{{ r.connected.length }}</span>
+      </div>
+      @if (r.running) {
+        <app-listen-live mode="ysf" [reflectorId]="r.id" [profileId]="profileId()" />
+      }
+      <p class="gateway-activity-note">Indicativos con transmisiones recientes por gateway; no representan conexiones adicionales. Sin asociación inequívoca se muestra el gateway.</p>
+      @if (r.transmitting) {
+        <p class="gateway-activity-note" role="status">Transmitiendo: <strong class="callsign">{{ r.transmitting }}</strong></p>
+      }
+      <app-table-pagination placement="top" [label]="'estaciones conectadas a ' + r.name" [pagination]="connectedPages" />
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Indicativo</th>
+              <th scope="col">Gateway</th>
+              <th scope="col">IP</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Fecha de última actividad</th>
+              @if (isAdmin()) { <th scope="col">Acciones</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (station of connectedPages.rows(); track station.address) {
+              <tr>
+                <td data-label="Indicativo" class="callsign">{{ station.lastCallsign || station.callsign }}</td>
+                <td data-label="Gateway" class="callsign">{{ station.callsign }} @if (station.muted) { (silenciado) }</td>
+                <td data-label="IP" class="mono">{{ station.ip }}</td>
+                <td data-label="Tipo">{{ station.type }}</td>
+                <td data-label="Fecha de última actividad" class="mono">{{ (station.lastActivity || station.since) | date:'dd/MM/yyyy HH:mm:ss' }}</td>
+                @if (isAdmin()) {
+                  <td data-label="Acciones" class="echolink-row-actions">
+                    <button type="button" class="icon-action" [class.mute-active]="station.muted" [class.mute-inactive]="!station.muted"
+                      [disabled]="busy()" [attr.aria-pressed]="station.muted" [attr.aria-label]="'Silenciar ' + station.callsign"
+                      [title]="station.muted ? 'Desmutear' : 'Mutear'" (click)="toggleMute(station.callsign, station.muted)">
+                      <span aria-hidden="true">{{ station.muted ? '🔊' : '🔇' }}</span>
+                    </button>
+                    <button type="button" class="icon-action" [disabled]="busy()" [attr.aria-label]="'Desconectar ' + station.callsign"
+                      title="Desconectar" (click)="askDisconnect(station)"><span aria-hidden="true">✖</span></button>
+                    <button type="button" class="icon-action" [disabled]="busy()" [attr.aria-label]="'Banear ' + station.callsign"
+                      title="Banear" (click)="askBan(station.callsign, station.ip)"><span aria-hidden="true">⛔</span></button>
+                  </td>
+                }
+              </tr>
+            } @empty {
+              <tr><td [attr.colspan]="isAdmin() ? 6 : 5" class="empty-msg">{{ connectedPages.search() ? 'Sin resultados para la búsqueda' : 'No hay estaciones conectadas' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-table-pagination [label]="'estaciones conectadas a ' + r.name" [pagination]="connectedPages" />
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h2>Últimos escuchados {{ r.name }}</h2>
+        <span class="refresh-tag">Auto 5s</span>
+      </div>
+      <app-table-pagination placement="top" [label]="'últimos escuchados en ' + r.name" [pagination]="heardPages" />
+      <div class="table-responsive">
+        <table class="ysf-last-heard">
+          <thead>
+            <tr>
+              <th scope="col">Hace</th>
+              <th scope="col">Indicativo</th>
+              <th scope="col">Destino</th>
+              <th scope="col">Gateway</th>
+              <th scope="col">Duración</th>
+              <th scope="col">Pérdida</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of heardPages.rows(); track $index) {
+              <tr>
+                <td data-label="Hace" class="mono">{{ item.ago }}</td>
+                <td data-label="Indicativo" class="callsign">{{ item.callsign }}</td>
+                <td data-label="Destino">{{ item.target }}</td>
+                <td data-label="Gateway">{{ item.gateway }} @if (item.via) { (vía {{ item.via }}) }</td>
+                <td data-label="Duración" class="mono">{{ item.duration }}</td>
+                <td data-label="Pérdida" class="mono">{{ item.loss }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="empty-msg">{{ heardPages.search() ? 'Sin resultados para la búsqueda' : 'Sin actividad reciente' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-table-pagination [label]="'últimos escuchados en ' + r.name" [pagination]="heardPages" />
+    </div>
+  </section>
+
+  @if (isAdmin()) {
+    <details class="moderation">
+      <summary>Moderación: {{ lists().muted.length }} silenciados · {{ lists().banned.length }} baneados · {{ lists().kicked.length }} desconectados</summary>
+      <h3>Silenciados</h3>
+      <ul>
+        @for (callsign of lists().muted; track callsign) {
+          <li><span class="callsign">{{ callsign }}</span>
+            <button type="button" class="btn-dark" [disabled]="busy()" (click)="moderate({ action: 'unmute', callsign })">Quitar silencio</button></li>
+        } @empty { <li>Ninguno</li> }
+      </ul>
+      <h3>Baneados</h3>
+      <ul>
+        @for (value of lists().banned; track value) {
+          <li><span class="callsign">{{ value }}</span>
+            <button type="button" class="btn-dark" [disabled]="busy()" (click)="unban(value)">Quitar baneo</button></li>
+        } @empty { <li>Ninguno</li> }
+      </ul>
+      <h3>Desconectados temporalmente</h3>
+      <ul>
+        @for (kick of lists().kicked; track kick.callsign + kick.ip) {
+          <li><span class="callsign">{{ kick.callsign }}</span> <span class="mono">{{ kick.ip }}</span>
+            <button type="button" class="btn-dark" [disabled]="busy()" (click)="moderate({ action: 'allow', callsign: kick.callsign, ip: kick.ip })">Permitir</button></li>
+        } @empty { <li>Ninguno</li> }
+      </ul>
+    </details>
+  }
+</details>
+
+<dialog #confirmDialog class="echolink-action-dialog" [attr.aria-label]="'Confirmar moderación en ' + r.name" (cancel)="pending.set(null)">
+  @if (pending(); as action) {
+    <h2>{{ action.kind === 'ban' ? 'Banear' : 'Desconectar' }} {{ action.callsign }}</h2>
+    <form (submit)="confirm($event)">
+      @if (action.kind === 'disconnect') {
+        <label>Impedir reconexión (minutos)
+          <input name="minutes" type="number" min="0" max="1440" value="0">
+        </label>
+      } @else if (action.ip) {
+        <label><span><input name="includeIp" type="checkbox"> Banear también la IP {{ action.ip }}</span></label>
+      }
+      <button type="submit" class="btn-dark btn-dark-danger">Confirmar</button>
+      <button type="button" class="btn-dark" (click)="closeDialog()">Cancelar</button>
+    </form>
+  }
+</dialog>
