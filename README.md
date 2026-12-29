@@ -8,6 +8,11 @@ en tiempo de ejecución.
 Además de monitorear, incluye un [reflector YSF propio](#reflector-ysf-propio)
 escrito en Go, con varias instancias, moderación y escucha en vivo.
 
+> **Importante:** no hace falta tener todos los sistemas instalados. Si falta
+> DVSwitch o TheLinkBox, los reflectores propios siguen funcionando. El
+> [puente EchoLink ⇄ YSF](#puente-echolink--ysf) es opcional, necesita ambos y
+> solo funciona con los reflectores YSF propios en Go.
+
 ## Índice
 
 - [Instalación](#instalación)
@@ -574,7 +579,7 @@ con YSFReflector, pYSFReflector ni otras redes. Para EchoLink está el
 Une la conferencia EchoLink (TheLinkBox) con un reflector propio en ambos
 sentidos: lo que se habla en uno se oye en el otro. Es opcional y **solo funciona
 con los reflectores YSF propios (Go)**; no puede apuntar a YSFReflector (C++) ni
-a pYSFReflector.
+a pYSFReflector, que no se ven afectados.
 
 #### Requisitos
 
@@ -582,19 +587,23 @@ En el mismo servidor:
 
 - TheLinkBox en marcha, `tlbcmd` disponible y `listen_live_enabled` activado.
 - DVSwitch instalado y configurado: `Analog_Bridge`, `MMDVM_Bridge`, y el
-  emulador `md380-emu` en marcha. Ameriboard no comprueba el emulador: sin él el
-  puente figura activo pero no pasa audio.
+  emulador `md380-emu` en marcha.
+
+> **Atención con `md380-emu`:** Ameriboard no comprueba que esté en marcha. Si
+> está detenido, el puente dice **activo** pero no pasa audio. Además lo comparten
+> el puente y tu DVSwitch: usarlos a la vez podría degradar el audio (no se ha
+> probado).
 
 #### Qué ocurre si falta algo
 
 Nada del puente es necesario para el resto de Ameriboard.
 
-| Instalado | Reflectores Go | Puente |
-| --- | --- | --- |
-| Sin TheLinkBox ni DVSwitch | Funcionan | No se ofrece |
-| TheLinkBox, sin DVSwitch | Funcionan | No se ofrece; la escucha de EchoLink sigue disponible |
-| DVSwitch, sin TheLinkBox (`tlbcmd`) | Funcionan | No se ofrece |
-| TheLinkBox instalado pero detenido | Funcionan | Reintenta cada vez más espaciado, hasta 5 minutos |
+| Caso | Reflectores Go | EchoLink | Puente |
+| --- | --- | --- | --- |
+| Sin TheLinkBox ni DVSwitch | Funcionan | No aplica | No se ofrece |
+| TheLinkBox, sin DVSwitch | Funcionan | Funciona, con su escucha en vivo | No se ofrece |
+| DVSwitch, sin TheLinkBox (`tlbcmd`) | Funcionan | No aplica | No se ofrece |
+| TheLinkBox instalado pero detenido | Funcionan | Detenido | Si está activado, reintenta cada vez más espaciado, hasta 5 minutos |
 
 Si nunca se activa el puente, no se arranca ningún proceso adicional.
 
@@ -607,9 +616,7 @@ Si nunca se activa el puente, no se arranca ningún proceso adicional.
 
 Ameriboard arranca su propia pareja de `Analog_Bridge` y `MMDVM_Bridge` con
 puertos libres, sin modificar la instalación de DVSwitch, de la que solo lee
-`gatewayDmrId`, `repeaterID` y `emulatorAddress`. El emulador `md380-emu` sí es
-compartido; conviene evitar transmisiones simultáneas en otros puentes que lo
-usen.
+`gatewayDmrId`, `repeaterID` y `emulatorAddress`.
 
 #### Funcionamiento
 
