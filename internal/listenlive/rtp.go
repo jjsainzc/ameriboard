@@ -40,6 +40,19 @@ func gsmPayload(packet []byte) ([]byte, error) {
 	return packet[offset:end], nil
 }
 
+// rtpGSM arma un paquete RTP con el SSRC que anuncia rtcpSDES.
+func rtpGSM(encoder *gsmEncoder, sequence uint16, timestamp uint32, pcm []byte) []byte {
+	packet := make([]byte, 12+len(pcm)/320*gsmFrameSize)
+	packet[0], packet[1] = 0x80, 3
+	binary.BigEndian.PutUint16(packet[2:], sequence)
+	binary.BigEndian.PutUint32(packet[4:], timestamp)
+	binary.BigEndian.PutUint32(packet[8:], 1)
+	for i := range len(pcm) / 320 {
+		encoder.encode(pcm[i*320:], packet[12+i*gsmFrameSize:])
+	}
+	return packet
+}
+
 func rtcpSDES() []byte {
 	const name = "AMERIBOARDLISTEN"
 	body := []byte{0, 0, 0, 1, 1, byte(len(name))}

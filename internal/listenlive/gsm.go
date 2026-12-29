@@ -130,30 +130,7 @@ func (s *gsmDecoder) decode(frame []byte, out []byte) error {
 		for i := range xmc {
 			xmc[i] = r.get(3)
 		}
-		exp := int32(0)
-		if xmaxc > 15 {
-			exp = (xmaxc >> 3) - 1
-		}
-		mant := xmaxc - exp<<3
-		if mant == 0 {
-			exp, mant = -4, 7
-		} else {
-			for mant <= 7 {
-				mant = mant<<1 | 1
-				exp--
-			}
-			mant -= 8
-		}
-		factor := gsmFAC[mant]
-		shift := gsmSub(6, exp)
-		rounding := gsmAsl(1, gsmSub(shift, 1))
-		var erp [40]int32
-		for i := range xmc {
-			t := (xmc[i]<<1 - 7) << 12
-			t = gsmMultR(factor, t)
-			t = gsmAdd(t, rounding)
-			erp[int(mc)+3*i] = gsmAsr(t, shift)
-		}
+		erp := gsmExcitation(mc, xmaxc, &xmc)
 		if s.nrp == 0 {
 			s.nrp = 40
 		}
@@ -176,19 +153,70 @@ func (s *gsmDecoder) decode(frame []byte, out []byte) error {
 		copy(s.dp[80:], drp[:])
 		copy(wt[40*j:], drp[:])
 	}
-	var larpp [8]int32
+	larpp := gsmLAR(&larc)
+	prev := s.larpp
+	s.larpp = larpp
+	gsmSegments(&prev, &larpp, func(start, end int, rp *[8]int32) {
+		for k := start; k < end; k++ {
+			sri := wt[k]
+			for i := 7; i >= 0; i-- {
+				sri = gsmSub(sri, gsmMultR(rp[i], s.v[i]))
+				s.v[i+1] = gsmAdd(s.v[i], gsmMultR(rp[i], sri))
+			}
+			s.v[0] = sri
+			s.msr = gsmAdd(sri, gsmMultR(s.msr, 28180))
+			binary.LittleEndian.PutUint16(out[k*2:], uint16(int16(gsmAdd(s.msr, s.msr)&^7)))
+		}
+	})
+	return nil
+}
+
+// gsmAPCM obtiene el exponente y la mantisa del máximo cuantificado de un bloque.
+func gsmAPCM(xmaxc int32) (exp, mant int32) {
+	if xmaxc > 15 {
+		exp = (xmaxc >> 3) - 1
+	}
+	mant = xmaxc - exp<<3
+	if mant == 0 {
+		return -4, 7
+	}
+	for mant <= 7 {
+		mant = mant<<1 | 1
+		exp--
+	}
+	return exp, mant - 8
+}
+
+func gsmExcitation(mc, xmaxc int32, xmc *[13]int32) (erp [40]int32) {
+	exp, mant := gsmAPCM(xmaxc)
+	factor := gsmFAC[mant]
+	shift := gsmSub(6, exp)
+	rounding := gsmAsl(1, gsmSub(shift, 1))
+	for i := range xmc {
+		t := (xmc[i]<<1 - 7) << 12
+		t = gsmMultR(factor, t)
+		t = gsmAdd(t, rounding)
+		erp[int(mc)+3*i] = gsmAsr(t, shift)
+	}
+	return erp
+}
+
+func gsmLAR(larc *[8]int32) (larpp [8]int32) {
 	for i := range larpp {
 		t := int32(int16(gsmAdd(larc[i], gsmMIC[i]) << 10))
 		t = gsmSub(t, gsmB[i]<<1)
 		t = gsmMultR(gsmINVA[i], t)
 		larpp[i] = gsmAdd(t, t)
 	}
-	prev := s.larpp
-	s.larpp = larpp
-	var rp [8]int32
+	return larpp
+}
+
+// gsmSegments interpola los coeficientes de reflexión en los cuatro tramos de la trama.
+func gsmSegments(prev, current *[8]int32, filter func(start, end int, rp *[8]int32)) {
 	segment := func(start, end int, interp func(p, c int32) int32) {
+		var rp [8]int32
 		for i := range rp {
-			l := interp(prev[i], larpp[i])
+			l := interp(prev[i], current[i])
 			t := gsmAbs(l)
 			switch {
 			case t < 11059:
@@ -203,20 +231,10 @@ func (s *gsmDecoder) decode(frame []byte, out []byte) error {
 			}
 			rp[i] = t
 		}
-		for k := start; k < end; k++ {
-			sri := wt[k]
-			for i := 7; i >= 0; i-- {
-				sri = gsmSub(sri, gsmMultR(rp[i], s.v[i]))
-				s.v[i+1] = gsmAdd(s.v[i], gsmMultR(rp[i], sri))
-			}
-			s.v[0] = sri
-			s.msr = gsmAdd(sri, gsmMultR(s.msr, 28180))
-			binary.LittleEndian.PutUint16(out[k*2:], uint16(int16(gsmAdd(s.msr, s.msr)&^7)))
-		}
+		filter(start, end, &rp)
 	}
 	segment(0, 13, func(p, c int32) int32 { return gsmAdd(gsmAdd(p>>2, c>>2), p>>1) })
 	segment(13, 27, func(p, c int32) int32 { return gsmAdd(p>>1, c>>1) })
 	segment(27, 40, func(p, c int32) int32 { return gsmAdd(gsmAdd(p>>2, c>>2), c>>1) })
 	segment(40, 160, func(_, c int32) int32 { return c })
-	return nil
 }

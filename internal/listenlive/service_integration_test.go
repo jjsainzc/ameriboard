@@ -2,6 +2,7 @@ package listenlive
 
 import (
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"testing"
@@ -56,6 +57,20 @@ func TestSubscribersShareOneConnection(t *testing.T) {
 	stopSecond()
 	if ctx.Err() == nil || len(current.subs) != 0 {
 		t.Fatal("last listener did not cancel the shared connection")
+	}
+}
+
+func TestSentAudioReachesOtherListenersOnly(t *testing.T) {
+	audio, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer audio.Close()
+	own, web := make(chan []byte, 1), make(chan []byte, 1)
+	service := &Service{port: 9, current: &stream{audio: audio, subs: map[chan []byte]struct{}{own: {}, web: {}}}}
+	service.Send(own, make([]byte, SendBytes))
+	if len(own) != 0 || len(web) != 1 {
+		t.Fatalf("propio = %d, navegador = %d", len(own), len(web))
 	}
 }
 

@@ -1,5 +1,8 @@
 <h2>Reflectores YSF propios</h2>
 <p>Cada instancia escucha en su propio puerto UDP (ábrelo en el cortafuegos) y tiene su tarjeta en el dashboard mientras el monitoreo YSF esté activado. Las instancias con el mismo grupo puente comparten el audio.</p>
+@if (echoBridge()?.available) {
+  <p>El puente EchoLink une la conferencia EchoLink con un solo reflector, en ambos sentidos; allí aparece como la estación «ECHOLINK».</p>
+}
 @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
 @for (instance of instances(); track instance.id) {
@@ -9,7 +12,20 @@
       @if (instance.bridgeGroup) { · puente «{{ instance.bridgeGroup }}» }
     </span>
     @if (instance.error) { <span class="error">{{ instance.error }}</span> }
+    @if (echoBridge(); as bridge) {
+      @if (bridge.reflectorId === instance.id) {
+        <span role="status">Puente EchoLink ⇄ YSF: {{ bridge.running ? 'activo' : 'iniciando o detenido' }}</span>
+        @if (bridge.error) { <span class="error">{{ bridge.error }}</span> }
+      }
+    }
     <div class="actions">
+      @if (echoBridge(); as bridge) {
+        @if (bridge.reflectorId === instance.id) {
+          <button type="button" class="btn-dark" data-icon="✕" [disabled]="busy()" (click)="setBridge('')">Quitar puente EchoLink</button>
+        } @else if (bridge.available) {
+          <button type="button" class="btn-dark" data-icon="⇄" [disabled]="busy()" (click)="setBridge(instance.id)">Puente EchoLink aquí</button>
+        }
+      }
       <button type="button" class="btn-dark" data-icon="✎" [disabled]="busy()" (click)="edit(instance)">Editar</button>
       <button type="button" class="btn-dark btn-dark-danger" data-icon="🗑" [disabled]="busy()" (click)="deleting.set(instance.id)">Eliminar</button>
     </div>

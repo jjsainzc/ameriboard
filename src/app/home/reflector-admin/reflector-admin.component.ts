@@ -17,6 +17,13 @@ export interface ReflectorInstance {
   error?: string;
 }
 
+export interface EchoLinkBridge {
+  reflectorId: string;
+  available: boolean;
+  running: boolean;
+  error?: string;
+}
+
 /** Alta, baja y configuración de las instancias del reflector YSF propio. */
 @Component({
   selector: 'app-reflector-admin',
@@ -29,9 +36,11 @@ export class ReflectorAdminComponent {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly document = inject(DOCUMENT);
   private readonly url = `${(this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '')}/api/admin/reflectors`;
+  private readonly bridgeUrl = this.url.replace(/reflectors$/, 'echolink-bridge');
   private readonly options = { headers: new HttpHeaders({ 'X-Ameriboard-Request': '1' }) };
 
   readonly instances = signal<ReflectorInstance[]>([]);
+  readonly echoBridge = signal<EchoLinkBridge | null>(null);
   readonly bridgeGroups = computed(() => [...new Set(this.instances().map(item => item.bridgeGroup).filter(Boolean))]);
   /** null: formulario cerrado; '': instancia nueva. */
   readonly editing = signal<string | null>(null);
@@ -56,6 +65,30 @@ export class ReflectorAdminComponent {
     this.http.get<ReflectorInstance[]>(this.url).subscribe({
       next: instances => this.instances.set(instances ?? []),
       error: (response: HttpErrorResponse) => this.fail(response, 'No se pudieron cargar los reflectores.')
+    });
+    this.loadBridge();
+  }
+
+  loadBridge(): void {
+    this.http.get<EchoLinkBridge>(this.bridgeUrl).subscribe({
+      next: bridge => this.echoBridge.set(bridge),
+      // Sin reflector propio no hay puente que ofrecer.
+      error: () => this.echoBridge.set(null)
+    });
+  }
+
+  setBridge(reflectorId: string): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.http.put<EchoLinkBridge>(this.bridgeUrl, { reflectorId }, this.options).subscribe({
+      next: bridge => {
+        this.busy.set(false);
+        this.echoBridge.set(bridge);
+        // El arranque de DVSwitch tarda unos segundos.
+        setTimeout(() => this.loadBridge(), 4000);
+      },
+      error: (response: HttpErrorResponse) => this.fail(response, 'No se pudo cambiar el puente EchoLink.')
     });
   }
 

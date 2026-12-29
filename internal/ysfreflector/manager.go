@@ -328,6 +328,17 @@ func (m *Manager) Delete(id string) error {
 	return nil
 }
 
+// Port devuelve el puerto UDP de una instancia en ejecución.
+func (m *Manager) Port(id string) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	in := m.find(id)
+	if in == nil || in.conn == nil {
+		return 0, false
+	}
+	return in.rec.Port, true
+}
+
 func (m *Manager) List() []View {
 	m.mu.Lock()
 	defer m.mu.Unlock()

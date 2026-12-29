@@ -18,6 +18,7 @@ import (
 	"ameriboard/internal/config"
 	"ameriboard/internal/controllers"
 	"ameriboard/internal/dvswitchlive"
+	"ameriboard/internal/echobridge"
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/profiles"
 	"ameriboard/internal/reflectorlive"
@@ -136,6 +137,7 @@ func run() error {
 			sites.SetYSFReflectorsLive(reflectorlive.NewRelays(ownReflectors.Subscribe))
 		}
 	}
+	var echoSource echobridge.Source
 	if cfg.ListenLiveEnabled {
 		nxdnLive := reflectorlive.New("/etc/NXDNReflector.ini")
 		sites.SetNXDNLive(nxdnLive)
@@ -156,7 +158,15 @@ func run() error {
 			sites.SetListenLive(live)
 			reflector.SetListenLiveStation(live.Station)
 			defer live.Close()
+			echoSource = live
 		}
+	}
+	if ownReflectors != nil {
+		bridge := echobridge.New(*stateDir, echobridge.DefaultPaths(), echoSource, ownReflectors.Port)
+		bridge.Start()
+		// Se cierra antes que Listen Live y que los reflectores (orden inverso de defer).
+		defer bridge.Close()
+		sites.SetEchoLinkBridge(bridge)
 	}
 	sites.SetEchoLinkActionExecutor(func(ctx context.Context, action profiles.EchoLinkAction) (string, error) {
 		return reflector.ExecuteEchoLinkAction(ctx, controllers.EchoLinkActionRequest{

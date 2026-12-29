@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"ameriboard/internal/dvswitchlive"
+	"ameriboard/internal/echobridge"
 	"ameriboard/internal/listenlive"
 	"ameriboard/internal/monitoring"
 	"ameriboard/internal/reflectorlive"
@@ -51,6 +52,7 @@ type Handler struct {
 	pysfLive        *reflectorlive.Service
 	dvSwitchLive    *dvswitchlive.Service
 	ownReflectors   *ysfreflector.Manager
+	echoBridge      *echobridge.Bridge
 	ownLive         *reflectorlive.Relays
 }
 

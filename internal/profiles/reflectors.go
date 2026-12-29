@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
+	"ameriboard/internal/echobridge"
 	"ameriboard/internal/monitoring"
 	"ameriboard/internal/reflectorlive"
 	"ameriboard/internal/ysfreflector"
@@ -29,7 +31,51 @@ func (h *Handler) SetYSFReflectorsLive(relays *reflectorlive.Relays) {
 	h.ownLive = relays
 }
 
+func (h *Handler) SetEchoLinkBridge(bridge *echobridge.Bridge) {
+	h.echoBridge = bridge
+}
+
+func (h *Handler) echoLinkBridgeStatus(c echo.Context) error {
+	if !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	if h.echoBridge == nil {
+		return echo.ErrNotFound
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, h.echoBridge.Status())
+}
+
+func (h *Handler) saveEchoLinkBridge(c echo.Context) error {
+	if !adminRequest(c) || !h.authenticated(c) {
+		return echo.ErrUnauthorized
+	}
+	manager, err := h.reflectorManager()
+	if err != nil {
+		return err
+	}
+	if h.echoBridge == nil {
+		return echo.ErrNotFound
+	}
+	var body struct {
+		ReflectorID string `json:"reflectorId"`
+	}
+	if err := decodeBody(c, &body); err != nil {
+		return echo.ErrBadRequest
+	}
+	if body.ReflectorID != "" && !slices.ContainsFunc(manager.List(), func(view ysfreflector.View) bool { return view.ID == body.ReflectorID }) {
+		return echo.NewHTTPError(http.StatusNotFound, "Reflector no encontrado")
+	}
+	if err := h.echoBridge.Set(body.ReflectorID); err != nil {
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "No se pudo cambiar el puente: "+err.Error()).SetInternal(err)
+	}
+	c.Logger().Infof("Puente EchoLink: destino=%q", body.ReflectorID)
+	return c.JSON(http.StatusOK, h.echoBridge.Status())
+}
+
 func (h *Handler) registerReflectors(group *echo.Group) {
+	group.GET("/api/admin/echolink-bridge", h.echoLinkBridgeStatus)
+	group.PUT("/api/admin/echolink-bridge", h.saveEchoLinkBridge)
 	group.GET("/api/admin/reflectors", h.listReflectors)
 	group.POST("/api/admin/reflectors", h.saveReflector)
 	group.PUT("/api/admin/reflectors/:rid", h.saveReflector)
@@ -102,6 +148,11 @@ func (h *Handler) deleteReflector(c echo.Context) error {
 	}
 	if err := manager.Delete(c.Param("rid")); err != nil {
 		return reflectorError(err)
+	}
+	if h.echoBridge != nil && h.echoBridge.Status().ReflectorID == c.Param("rid") {
+		if err := h.echoBridge.Set(""); err != nil {
+			c.Logger().Errorf("No se pudo desactivar el puente EchoLink: %v", err)
+		}
 	}
 	return c.NoContent(http.StatusNoContent)
 }

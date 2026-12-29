@@ -1,6 +1,7 @@
 package listenlive
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -16,7 +17,7 @@ import (
 	"time"
 )
 
-// Service shares one local receive-only RTP connection among browser listeners.
+// Service shares one local RTP connection among listeners; only Send talks.
 type Service struct {
 	port    int
 	command []string
@@ -34,6 +35,53 @@ type stream struct {
 	name   string
 	rule   []string
 	nft    *nftGuard
+
+	encoder   gsmEncoder
+	sequence  uint16
+	timestamp uint32
+}
+
+// SendBytes es el PCM de un paquete RTP/GSM: cuatro tramas de 20 ms.
+const SendBytes = 4 * 320
+
+// Send habla en la conferencia con PCM de 16 bits a 8 kHz. Requiere una
+// suscripción activa, que se indica en from. TLB no devuelve a la estación su
+// propio audio, así que se entrega aquí a los demás oyentes.
+func (s *Service) Send(from <-chan []byte, pcm []byte) error {
+	if len(pcm) != SendBytes {
+		return fmt.Errorf("se esperaban %d bytes de PCM", SendBytes)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.current
+	if current == nil || current.audio == nil {
+		return errors.New("no hay conexión con TLB")
+	}
+	packet := rtpGSM(&current.encoder, current.sequence, current.timestamp, pcm)
+	current.sequence++
+	current.timestamp += SendBytes / 2
+	current.publish(bytes.Clone(pcm), from)
+	_, err := current.audio.WriteTo(packet, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: s.port})
+	return err
+}
+
+// publish reparte audio a los oyentes salvo skip, y descarta a los que no lo
+// consumen. Requiere Service.mu.
+func (current *stream) publish(data []byte, skip <-chan []byte) {
+	for ch := range current.subs {
+		if (<-chan []byte)(ch) == skip {
+			continue
+		}
+		select {
+		case ch <- data:
+		default:
+			delete(current.subs, ch)
+			close(ch)
+		}
+	}
+	if len(current.subs) == 0 {
+		current.cancel()
+	}
 }
 
 func New(port int, command string) (*Service, error) {
@@ -337,17 +385,7 @@ func (s *Service) run(current *stream) {
 		}
 		data = data[:written]
 		s.mu.Lock()
-		for ch := range current.subs {
-			select {
-			case ch <- data:
-			default:
-				delete(current.subs, ch)
-				close(ch)
-			}
-		}
-		if len(current.subs) == 0 {
-			current.cancel()
-		}
+		current.publish(data, nil)
 		s.mu.Unlock()
 	}
 }

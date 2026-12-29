@@ -24,6 +24,7 @@ escrito en Go, con varias instancias, moderación y escucha en vivo.
   - [Tarjeta del dashboard](#tarjeta-del-dashboard)
   - [Moderación](#moderación)
   - [Puentes entre instancias](#puentes-entre-instancias)
+  - [Puente EchoLink ⇄ YSF](#puente-echolink--ysf)
   - [Escucha en vivo](#escucha-en-vivo)
   - [Archivos y problemas frecuentes](#archivos-y-problemas-frecuentes)
 - [Sitios remotos y perfiles](#sitios-remotos-y-perfiles)
@@ -323,6 +324,9 @@ puede estar sujeto a patentes; consulta los avisos incluidos en el paquete.
 
 ### Escucha en vivo de EchoLink
 
+Si el [puente EchoLink ⇄ YSF](#puente-echolink--ysf) está activo, esta escucha
+reproduce también lo que llega desde YSF.
+
 Listen Live está habilitado por defecto cuando TLB está disponible.
 El decodificador GSM está integrado en Ameriboard. Para proteger RTP,
 Ameriboard usa `iptables` si está disponible y, si no, configura nftables
@@ -453,7 +457,8 @@ mantiene. Permite:
 - varias instancias a la vez, cada una en su puerto UDP y con su propia tarjeta;
 - silenciar, desconectar y banear estaciones desde el dashboard;
 - escuchar en vivo desde el navegador;
-- unir el audio de varias instancias, si se desea.
+- unir el audio de varias instancias, si se desea;
+- enlazar una instancia con la conferencia EchoLink (opcional).
 
 ### Crear un reflector
 
@@ -561,7 +566,68 @@ todo el grupo: solo transmite una estación a la vez. Cada instancia aplica sus
 propias reglas al audio que recibe de las otras.
 
 Este puente solo une instancias del reflector propio de un mismo servidor, no
-con YSFReflector, pYSFReflector ni otras redes.
+con YSFReflector, pYSFReflector ni otras redes. Para EchoLink está el
+[puente EchoLink ⇄ YSF](#puente-echolink--ysf).
+
+### Puente EchoLink ⇄ YSF
+
+Une la conferencia EchoLink (TheLinkBox) con un reflector propio en ambos
+sentidos: lo que se habla en uno se oye en el otro. Es opcional y **solo funciona
+con los reflectores YSF propios (Go)**; no puede apuntar a YSFReflector (C++) ni
+a pYSFReflector.
+
+#### Requisitos
+
+En el mismo servidor:
+
+- TheLinkBox en marcha, `tlbcmd` disponible y `listen_live_enabled` activado.
+- DVSwitch instalado y configurado: `Analog_Bridge`, `MMDVM_Bridge`, y el
+  emulador `md380-emu` en marcha. Ameriboard no comprueba el emulador: sin él el
+  puente figura activo pero no pasa audio.
+
+#### Qué ocurre si falta algo
+
+Nada del puente es necesario para el resto de Ameriboard.
+
+| Instalado | Reflectores Go | Puente |
+| --- | --- | --- |
+| Sin TheLinkBox ni DVSwitch | Funcionan | No se ofrece |
+| TheLinkBox, sin DVSwitch | Funcionan | No se ofrece; la escucha de EchoLink sigue disponible |
+| DVSwitch, sin TheLinkBox (`tlbcmd`) | Funcionan | No se ofrece |
+| TheLinkBox instalado pero detenido | Funcionan | Reintenta cada vez más espaciado, hasta 5 minutos |
+
+Si nunca se activa el puente, no se arranca ningún proceso adicional.
+
+#### Activarlo
+
+1. En Admin → **Reflectores YSF propios**, pulsa **Puente EchoLink aquí** en un
+   reflector. Solo puede haber uno a la vez.
+2. Espera a que indique **activo**. Se restablece solo al reiniciar el servicio.
+3. Para cortarlo, pulsa **Quitar puente EchoLink**.
+
+Ameriboard arranca su propia pareja de `Analog_Bridge` y `MMDVM_Bridge` con
+puertos libres, sin modificar la instalación de DVSwitch, de la que solo lee
+`gatewayDmrId`, `repeaterID` y `emulatorAddress`. El emulador `md380-emu` sí es
+compartido; conviene evitar transmisiones simultáneas en otros puentes que lo
+usen.
+
+#### Funcionamiento
+
+- El puente aparece conectado al reflector como la estación **ECHOLINK**.
+  Silenciarlo por ese nombre corta EchoLink → YSF; banearlo corta ambos sentidos.
+- Las transmisiones hacia YSF salen con el indicativo del `gatewayDmrId` de
+  DVSwitch, no con el de quien habla en EchoLink.
+- En EchoLink aparece como una estación temporal `AMBL…`, que ocupa una plaza de
+  la conferencia mientras el puente está activo.
+- Si el reflector tiene **Grupo puente**, las demás instancias del grupo también
+  se unen a EchoLink.
+- La escucha en vivo de EchoLink en el navegador reproduce ambos sentidos.
+- El audio se convierte entre GSM y AMBE, con algo de pérdida y retardo. La
+  ganancia es fija.
+
+> **Evita bucles:** no enlaces por otro medio (DVSwitch, AllStar u otra pasarela)
+> la misma conferencia EchoLink con ese reflector o su grupo. Ameriboard no
+> puede detectar un segundo camino externo.
 
 ### Escucha en vivo
 
@@ -575,7 +641,9 @@ estación a la tabla de conectados.
 
 En el directorio de estado (por defecto `/var/lib/ameriboard`),
 `ysf-reflectors.json` guarda la configuración y la moderación, y
-`ysf-reflectors-heard.json` los últimos escuchados.
+`ysf-reflectors-heard.json` los últimos escuchados. El puente EchoLink guarda su
+destino en `echolink-bridge.json` y genera sus configuraciones en
+`echolink-bridge/`.
 
 | Síntoma | Qué revisar |
 | --- | --- |
@@ -584,6 +652,9 @@ En el directorio de estado (por defecto `/var/lib/ameriboard`),
 | La Pi-Star no conecta | Cortafuegos, router, dirección y puerto; que no esté baneada o bloqueada. |
 | La Pi-Star rechaza el reflector | Repite la actualización de hosts y reinicia `ysfgateway`. |
 | Conecta pero no se le oye | Que no esté silenciada, que el canal esté libre y el formato del indicativo. |
+| No aparece **Puente EchoLink aquí** | TheLinkBox con `tlbcmd`, `listen_live_enabled`, y `Analog_Bridge`, su `.ini` y `MMDVM_Bridge` instalados; reinicia Ameriboard tras instalarlos. |
+| El puente no llega a **activo** | El error en Admin, que TheLinkBox esté en marcha y el registro del servicio. |
+| Puente activo pero sin audio | Que `md380-emu` esté en marcha y que ECHOLINK no esté silenciada. |
 
 ```bash
 sudo journalctl -u ameriboard.service -f
