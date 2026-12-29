@@ -53,6 +53,11 @@ type stream struct {
 	lost     int
 }
 
+type heardSource struct {
+	origin *instance
+	addr   netip.AddrPort
+}
+
 func (s *stream) count(frame byte) {
 	// Un salto mayor que medio ciclo es una trama repetida o desordenada.
 	if gap := (frame - s.frame - 1) & 127; s.received > 0 && gap < 64 {
@@ -76,6 +81,7 @@ type instance struct {
 	penalties map[string]time.Time
 	starts    map[string][]time.Time
 	heard     []Heard
+	pending   map[heardSource]Heard
 	subs      map[chan []byte]struct{}
 	polled    time.Time
 }
@@ -87,6 +93,7 @@ func newInstance(rec record) *instance {
 		kicked:    map[string]Kick{},
 		penalties: map[string]time.Time{},
 		starts:    map[string][]time.Time{},
+		pending:   map[heardSource]Heard{},
 		subs:      map[chan []byte]struct{}{},
 	}
 }
@@ -103,9 +110,11 @@ func (m *Manager) shutdown(in *instance) {
 		return
 	}
 	m.release(in)
+	for addr := range in.clients {
+		m.disconnectClient(in, addr)
+	}
 	in.conn.Close()
 	in.conn = nil
-	clear(in.clients)
 	for ch := range in.subs {
 		close(ch)
 		delete(in.subs, ch)
@@ -166,7 +175,7 @@ func (m *Manager) handle(in *instance, packet []byte, addr netip.AddrPort) {
 	case "YSFU":
 		if station := in.clients[addr]; station != nil {
 			log.Printf("Reflector YSF %q: desconectado %s (%s)", in.rec.Name, station.callsign, addr)
-			delete(in.clients, addr)
+			m.disconnectClient(in, addr)
 		}
 	case "YSFS":
 		in.send(in.statusReply(), addr)
@@ -285,12 +294,35 @@ func (m *Manager) finish(current *stream) {
 		if in != current.origin {
 			entry.Via = current.origin.rec.Name
 		}
+		in.pending[heardSource{origin: current.origin, addr: current.addr}] = entry
+	}
+}
+
+func (m *Manager) finishHeard(origin *instance, addr netip.AddrPort) {
+	key := heardSource{origin: origin, addr: addr}
+	for _, in := range m.instances {
+		entry, ok := in.pending[key]
+		if !ok {
+			continue
+		}
 		in.heard = append([]Heard{entry}, in.heard...)
 		if len(in.heard) > maxHeard {
 			in.heard = in.heard[:maxHeard]
 		}
+		delete(in.pending, key)
 		m.dirty = true
 	}
+}
+
+func (m *Manager) disconnectClient(in *instance, addr netip.AddrPort) {
+	if in.clients[addr] == nil {
+		return
+	}
+	if current := in.current; current != nil && current.origin == in && current.addr == addr {
+		m.finish(current)
+	}
+	m.finishHeard(in, addr)
+	delete(in.clients, addr)
 }
 
 // release retira la instancia de la transmisión en curso.
@@ -349,7 +381,7 @@ func (m *Manager) tick() {
 		for addr, station := range in.clients {
 			if now.Sub(station.seen) > clientTimeout {
 				log.Printf("Reflector YSF %q: sin respuesta %s (%s)", in.rec.Name, station.callsign, addr)
-				delete(in.clients, addr)
+				m.disconnectClient(in, addr)
 			} else if poll {
 				in.send(pollReply, addr)
 			}
@@ -381,7 +413,7 @@ func (in *instance) send(packet []byte, addr netip.AddrPort) {
 	}
 }
 
-func (in *instance) disconnect(address netip.AddrPort, block time.Duration, now time.Time) bool {
+func (m *Manager) disconnect(in *instance, address netip.AddrPort, block time.Duration, now time.Time) bool {
 	for addr, station := range in.clients {
 		if addr.Addr().Unmap() != address.Addr().Unmap() || addr.Port() != address.Port() {
 			continue
@@ -390,7 +422,7 @@ func (in *instance) disconnect(address netip.AddrPort, block time.Duration, now 
 		if block > 0 {
 			in.kicked[kickKey(station.callsign, ip)] = Kick{Callsign: station.callsign, IP: ip, Until: now.Add(block)}
 		}
-		delete(in.clients, addr)
+		m.disconnectClient(in, addr)
 		log.Printf("Reflector YSF %q: %s expulsado por el administrador", in.rec.Name, station.callsign)
 		return true
 	}
@@ -398,10 +430,10 @@ func (in *instance) disconnect(address netip.AddrPort, block time.Duration, now 
 }
 
 // enforce expulsa a las estaciones conectadas que quedaron baneadas.
-func (in *instance) enforce() {
+func (m *Manager) enforce(in *instance) {
 	for addr, station := range in.clients {
 		if in.banned(station.callsign, addr.Addr().Unmap().String()) {
-			delete(in.clients, addr)
+			m.disconnectClient(in, addr)
 		}
 	}
 }

@@ -422,7 +422,7 @@ func (m *Manager) Moderate(id string, action Action) (View, error) {
 		if err != nil || action.Minutes < 0 || action.Minutes > maxKickMinutes {
 			return View{}, fmt.Errorf("%w: estación o minutos inválidos", ErrInvalid)
 		}
-		if !in.disconnect(address, time.Duration(action.Minutes)*time.Minute, now) {
+		if !m.disconnect(in, address, time.Duration(action.Minutes)*time.Minute, now) {
 			return View{}, fmt.Errorf("%w: la estación ya no está conectada", ErrInvalid)
 		}
 		m.dropCurrent(in)
@@ -441,7 +441,7 @@ func (m *Manager) Moderate(id string, action Action) (View, error) {
 			in.rec.Rules = previous
 			return View{}, err
 		}
-		in.enforce()
+		m.enforce(in)
 		m.dropCurrent(in)
 	}
 	return in.view(now), nil

@@ -39,6 +39,21 @@ func startManager(t *testing.T, dir string) *Manager {
 	return m
 }
 
+func waitForHeard(t *testing.T, m *Manager, id string) Status {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, status := range m.Statuses() {
+			if status.ID == id && len(status.LastHeard) > 0 {
+				return status
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("no se registró la desconexión del reflector %q", id)
+	return Status{}
+}
+
 type gateway struct {
 	t    *testing.T
 	conn *net.UDPConn
@@ -96,6 +111,10 @@ func (g *gateway) talk(source string, end bool) {
 	g.write(packet)
 }
 
+func (g *gateway) leave() {
+	g.write([]byte("YSFU"))
+}
+
 func (g *gateway) hears() bool {
 	for {
 		data := g.read(300 * time.Millisecond)
@@ -127,9 +146,70 @@ func TestRelayAllowsOneTransmitterAtATime(t *testing.T) {
 	if !a.hears() {
 		t.Fatal("el canal debe liberarse al terminar")
 	}
-	heard := m.Statuses()[0].LastHeard
+	if heard := m.Statuses()[0].LastHeard; len(heard) != 0 {
+		t.Fatalf("una transmisión terminada no debe pasar al historial antes de desconectarse: %+v", heard)
+	}
+	a.leave()
+	heard := waitForHeard(t, m, room.ID).LastHeard
 	if len(heard) != 1 || heard[0].Callsign != "HC1AAA" || heard[0].Target != "ALL" {
 		t.Fatalf("últimos escuchados: %+v", heard)
+	}
+}
+
+func TestLastHeardWaitsForCompleteGatewayDisconnect(t *testing.T) {
+	m := startManager(t, t.TempDir())
+	room := newRoom(t, m, "SALA", "")
+	a := dial(t, room, "HC1AAA").link()
+	b := dial(t, room, "HC1BBB").link()
+
+	a.talk("HC1AAA", false)
+	b.hears()
+	a.talk("HC1AAA", true)
+	b.hears()
+	if heard := m.Statuses()[0].LastHeard; len(heard) != 0 {
+		t.Fatalf("la primera transmisión terminó antes de desconectarse: %+v", heard)
+	}
+
+	a.talk("HC1BBB", false)
+	b.hears()
+	a.talk("HC1BBB", true)
+	b.hears()
+	if heard := m.Statuses()[0].LastHeard; len(heard) != 0 {
+		t.Fatalf("la segunda transmisión terminó antes de desconectarse: %+v", heard)
+	}
+
+	a.leave()
+	heard := waitForHeard(t, m, room.ID).LastHeard
+	if len(heard) != 1 || heard[0].Callsign != "HC1BBB" {
+		t.Fatalf("al desconectarse debe guardarse una sola entrada con la última transmisión: %+v", heard)
+	}
+}
+
+func TestLastHeardMovesToHistoryAfterConnectionTimeout(t *testing.T) {
+	m := startManager(t, t.TempDir())
+	room := newRoom(t, m, "SALA", "")
+	a := dial(t, room, "HC1AAA").link()
+	b := dial(t, room, "HC1BBB").link()
+
+	a.talk("HC1AAA", false)
+	b.hears()
+	a.talk("HC1AAA", true)
+	b.hears()
+	if heard := m.Statuses()[0].LastHeard; len(heard) != 0 {
+		t.Fatalf("la transmisión terminó, pero el gateway sigue conectado: %+v", heard)
+	}
+
+	m.mu.Lock()
+	in := m.find(room.ID)
+	for _, station := range in.clients {
+		station.seen = m.now().Add(-clientTimeout - time.Second)
+	}
+	m.tick()
+	m.mu.Unlock()
+
+	heard := m.Statuses()[0].LastHeard
+	if len(heard) != 1 || heard[0].Callsign != "HC1AAA" {
+		t.Fatalf("el historial debe actualizarse al expirar la conexión: %+v", heard)
 	}
 }
 
@@ -223,8 +303,12 @@ func TestBridgeGroup(t *testing.T) {
 	}
 	a.talk("HC1AAA", true)
 	b.hears()
-	if heard := m.Statuses()[1].LastHeard; len(heard) != 1 || heard[0].Via != "UNO" {
-		t.Fatalf("historial puenteado: %+v", heard)
+	if heard := m.Statuses()[1].LastHeard; len(heard) != 0 {
+		t.Fatalf("el historial puenteado no debe actualizarse al terminar la transmisión: %+v", heard)
+	}
+	a.leave()
+	if heard := waitForHeard(t, m, two.ID).LastHeard; len(heard) != 1 || heard[0].Via != "UNO" {
+		t.Fatalf("historial puenteado tras la desconexión: %+v", heard)
 	}
 
 	if _, err := m.Moderate(two.ID, Action{Action: "mute", Callsign: "HC1AAA"}); err != nil {
