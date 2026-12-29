@@ -35,7 +35,10 @@
   } @else {
     <button type="button" class="btn-dark btn-dark-danger" data-icon="⎋" (click)="logout()" [disabled]="busy()">Cerrar sesión</button>
     @if (section === 'reflectors') {
-    <app-reflector-admin />
+    @for (site of sites(); track site.id) {
+      @if (site.id === reflectorSiteId) { <h2>Reflectores de {{ site.name }}</h2> }
+    }
+    <app-reflector-admin [profileId]="reflectorSiteId" />
     } @else {
     <h2>Configuración principal</h2>
     <p>Estos valores se aplican al dashboard de esta instalación. Los perfiles remotos conservan sus propios valores.</p>

@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { SiteAdminComponent } from './site-admin.component';
 import { DEFAULT_MONITORING } from '../../core/services/reflector.service';
 
@@ -215,7 +215,35 @@ describe('SiteAdminComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Reflectores YSF propios');
     expect(fixture.nativeElement.textContent).not.toContain('Sitios configurados');
+    expect(fixture.nativeElement.querySelector('#reflector-site')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-reflector-admin')).not.toBeNull();
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('shows only the reflectors of the site selected on the dashboard', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SiteAdminComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: {
+          data: { section: 'reflectors' }, queryParamMap: convertToParamMap({ site: 'remote' })
+        } } }]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(SiteAdminComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles'))
+      .flush([{ id: 'remote', name: 'Amerinet', visible: true }]);
+    http.expectOne(request => request.url.endsWith('/api/admin/settings'))
+      .flush({ title: 'Local', subtitle: '', dvSwitchTitle: 'Actividad' });
+    fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/profiles/remote/reflectors')).flush([{
+      id: '0123456789ab', name: 'US Amerinet', description: '', number: 1, port: 42000,
+      enabled: true, bridgeGroup: '', txTimeout: 180, checkCallsign: true, running: true
+    }]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h2')?.textContent).toContain('Reflectores de Amerinet');
+    expect(fixture.nativeElement.textContent).toContain('US Amerinet');
     fixture.destroy();
     http.verify();
   });

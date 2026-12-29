@@ -111,7 +111,8 @@ func (h *Handler) reflectorManager() (*ysfreflector.Manager, error) {
 }
 
 func (h *Handler) listReflectors(c echo.Context) error {
-	if !h.adminActionAuthorized(c) {
+	// El navegador no envía Origin en un GET del mismo sitio: basta la sesión.
+	if !h.authenticated(c) && !h.adminActionAuthorized(c) {
 		return echo.ErrUnauthorized
 	}
 	manager, err := h.reflectorManager()
@@ -162,7 +163,7 @@ func (h *Handler) deleteReflector(c echo.Context) error {
 }
 
 func (h *Handler) profileReflectors(c echo.Context) error {
-	if !adminRequest(c) || !h.authenticated(c) {
+	if !h.authenticated(c) {
 		return echo.ErrUnauthorized
 	}
 	return h.proxyProfileReflectorRequest(c, http.MethodGet, nil)
@@ -231,6 +232,10 @@ func (h *Handler) proxyProfileReflectorRequest(c echo.Context, method string, bo
 		if method == http.MethodDelete && response.StatusCode == http.StatusNoContent {
 			c.Response().Header().Set("Cache-Control", "no-store")
 			return c.NoContent(http.StatusNoContent)
+		}
+		if response.StatusCode == http.StatusUnauthorized {
+			// Un 401 cerraría la sesión local; además, las versiones anteriores no aceptan la contraseña aquí.
+			return echo.NewHTTPError(http.StatusBadGateway, "El sitio remoto rechazó el acceso: actualiza su Ameriboard y revisa la contraseña de administrador guardada")
 		}
 		data, err := io.ReadAll(io.LimitReader(response.Body, 64*1024+1))
 		if err != nil || len(data) > 64*1024 || !json.Valid(data) {

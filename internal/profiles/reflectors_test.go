@@ -78,6 +78,14 @@ func TestOwnReflectorAdministrationAndProxy(t *testing.T) {
 	if rec := request("POST", "/api/admin/reflectors", config, cookie); rec.Code != 400 || !strings.Contains(rec.Body.String(), "puerto") {
 		t.Fatalf("puerto repetido: %d %s", rec.Code, rec.Body)
 	}
+	// Así llega el GET de un navegador: con la cookie, pero sin Origin.
+	browserList := httptest.NewRequest(http.MethodGet, "https://local.example/api/admin/reflectors", nil)
+	browserList.AddCookie(cookie)
+	listed := httptest.NewRecorder()
+	e.ServeHTTP(listed, browserList)
+	if listed.Code != http.StatusOK {
+		t.Fatalf("lista sin Origin: %d", listed.Code)
+	}
 	banned := request("POST", "/api/admin/reflectors/"+view.ID+"/action", `{"action":"ban","callsign":"hc1aaa"}`, cookie)
 	if banned.Code != 200 || !strings.Contains(banned.Body.String(), "HC1AAA") {
 		t.Fatalf("baneo: %d %s", banned.Code, banned.Body)
@@ -142,7 +150,9 @@ func TestRemoteReflectorCRUDProxy(t *testing.T) {
 	request := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, "https://local.example"+path, strings.NewReader(body))
-		req.Header.Set("Origin", "https://local.example")
+		if method != http.MethodGet {
+			req.Header.Set("Origin", "https://local.example")
+		}
 		req.Header.Set("X-Ameriboard-Request", "1")
 		if cookie != nil {
 			req.AddCookie(cookie)

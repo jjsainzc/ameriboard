@@ -42,6 +42,8 @@ interface MainSettings {
 export class SiteAdminComponent {
   /** La ruta admin/reflectors reutiliza el inicio de sesión y solo muestra los reflectores. */
   readonly section: string | undefined = inject(ActivatedRoute).snapshot.data['section'];
+  /** Sitio elegido en el dashboard; '' es esta instalación. */
+  readonly reflectorSiteId: string = inject(ActivatedRoute).snapshot.queryParamMap?.get('site') ?? '';
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly destroyRef = inject(DestroyRef);
