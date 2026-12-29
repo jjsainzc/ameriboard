@@ -10,5 +10,11 @@ export const routes: Routes = [
     path: 'admin',
     loadComponent: () => import('./home/site-admin/site-admin.component')
       .then((m) => m.SiteAdminComponent)
+  },
+  {
+    path: 'admin/reflectors',
+    loadComponent: () => import('./home/site-admin/site-admin.component')
+      .then((m) => m.SiteAdminComponent),
+    data: { section: 'reflectors' }
   }
 ];

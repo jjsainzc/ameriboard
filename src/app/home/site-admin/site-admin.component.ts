@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ReflectorAdminComponent } from '../reflector-admin/reflector-admin.component';
 import { DEFAULT_ECHOLINK_TITLE, DEFAULT_MONITORING, DEFAULT_NXDN_TITLE, MonitoringOptions, normalizeNXDNTitle, SiteProfile } from '../../core/services/reflector.service';
 
@@ -40,6 +40,8 @@ interface MainSettings {
   `
 })
 export class SiteAdminComponent {
+  /** La ruta admin/reflectors reutiliza el inicio de sesión y solo muestra los reflectores. */
+  readonly section: string | undefined = inject(ActivatedRoute).snapshot.data['section'];
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly destroyRef = inject(DestroyRef);

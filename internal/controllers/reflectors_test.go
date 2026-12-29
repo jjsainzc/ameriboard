@@ -929,6 +929,27 @@ func TestYSFLinkedSnapshotWithPaddedAndFullWidthCallsigns(t *testing.T) {
 	}
 }
 
+func TestMMDVMPrefilterKeepsEveryParsedLine(t *testing.T) {
+	const prefix = "M: 2026-01-01 10:00:00.000 "
+	for _, rule := range []string{
+		"DMR, Begin TX: src=1 rpt=2 dst=9 slot=2 cc=1 metadata=HC1AAA",
+		"DMR, TX state = OFF, DMR frame count was 10 frames",
+		"DMR Slot 2, received network voice header from HC1AAA to TG 9",
+		"YSF, received network data from HC1AAA to ALL at HC1BBB",
+		"YSF, received network end of transmission, 1.2 seconds",
+		"P25, network watchdog, 1.2 seconds",
+		"NXDN, lost RF, 3% packet loss",
+		"D-Star, lost RF, BER: 0.1%",
+	} {
+		if !mmdvmLineHasActivity(prefix + rule) {
+			t.Errorf("línea descartada: %s", rule)
+		}
+	}
+	if mmdvmLineHasActivity(prefix + "DMR, Remote CMD: info") {
+		t.Error("la orden remota debe descartarse")
+	}
+}
+
 func TestLimitUniqueTXKeepsLatestPerCallsign(t *testing.T) {
 	got := limitUniqueTX([]TXEntry{
 		{Callsign: "HC1AAA", Ago: "hace 1m"},

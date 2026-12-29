@@ -1,6 +1,6 @@
 <main>
   <a routerLink="/">Volver al dashboard</a>
-  <h1>Administrar sitios</h1>
+  <h1>{{ section === 'reflectors' ? 'Reflectores YSF propios' : 'Administrar sitios' }}</h1>
   <p>Advertencia: con HTTP las contraseñas y sesiones viajan sin cifrar. Usa HTTPS siempre que sea posible.</p>
   @if (error() && !siteFormOpen()) { <p class="error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p role="status">{{ notice() }}</p> }
@@ -34,6 +34,9 @@
     </form>
   } @else {
     <button type="button" class="btn-dark btn-dark-danger" data-icon="⎋" (click)="logout()" [disabled]="busy()">Cerrar sesión</button>
+    @if (section === 'reflectors') {
+    <app-reflector-admin />
+    } @else {
     <h2>Configuración principal</h2>
     <p>Estos valores se aplican al dashboard de esta instalación. Los perfiles remotos conservan sus propios valores.</p>
     @if (!mainSettingsLoaded()) {
@@ -67,7 +70,6 @@
         </div>
       </form>
     }
-    <app-reflector-admin />
     <h2>Sitios configurados</h2>
     @for (site of sites(); track site.id) {
       <div class="site">
@@ -148,5 +150,6 @@
       </div>
     </form>
     </dialog>
+    }
   }
 </main>

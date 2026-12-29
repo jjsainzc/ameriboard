@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { SiteAdminComponent } from './site-admin.component';
 import { DEFAULT_MONITORING } from '../../core/services/reflector.service';
 
@@ -37,8 +37,6 @@ describe('SiteAdminComponent', () => {
     http.expectOne(request => request.method === 'GET' && request.url.endsWith('/api/admin/settings'))
       .flush({ title: 'Ameriboard', subtitle: 'Panel de monitoreo de YSF, EchoLink y DVSwitch', dvSwitchTitle: 'Actividad digital vía DVSwitch' });
     fixture.detectChanges();
-    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
-    http.expectOne(request => request.url.endsWith('/api/admin/echolink-bridge')).flush({ reflectorId: '', available: false, running: false });
     expect(fixture.nativeElement.textContent).toContain('Administrador creado');
     expect(component.setupForm.value.password).toBe('');
     expect(component.mainSettingsForm.value.title).toBe('Ameriboard');
@@ -61,8 +59,6 @@ describe('SiteAdminComponent', () => {
         title: 'Título original', subtitle: 'Subtítulo original', dvSwitchTitle: 'Actividad digital vía DVSwitch'
       });
     fixture.detectChanges();
-    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
-    http.expectOne(request => request.url.endsWith('/api/admin/echolink-bridge')).flush({ reflectorId: '', available: false, running: false });
     component.mainSettingsForm.setValue({
       title: 'Título actualizado', subtitle: 'Nuevo subtítulo', dvSwitchTitle: 'Actividad local', nxdnTitle: 'NXDN local',
       echolinkTitle: 'EchoLink local',
@@ -83,7 +79,7 @@ describe('SiteAdminComponent', () => {
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Configuración principal guardada');
-    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    const dialog = fixture.nativeElement.querySelector('[aria-labelledby="site-dialog-title"]') as HTMLDialogElement;
     dialog.showModal = vi.fn(() => dialog.setAttribute('open', ''));
     dialog.close = vi.fn(() => dialog.removeAttribute('open'));
     expect(dialog.open).toBe(false);
@@ -186,9 +182,7 @@ describe('SiteAdminComponent', () => {
     http.expectOne(request => request.url.endsWith('/api/admin/settings'))
       .flush({ title: 'Local', subtitle: '', dvSwitchTitle: 'Actividad' });
     fixture.detectChanges();
-    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
-    http.expectOne(request => request.url.endsWith('/api/admin/echolink-bridge')).flush({ reflectorId: '', available: false, running: false });
-    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    const dialog = fixture.nativeElement.querySelector('[aria-labelledby="site-dialog-title"]') as HTMLDialogElement;
     dialog.showModal = () => dialog.setAttribute('open', '');
     dialog.close = () => dialog.removeAttribute('open');
     fixture.componentInstance.add();
@@ -199,6 +193,29 @@ describe('SiteAdminComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('dialog')).toBeNull();
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Sesión caducada');
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('shows only the own reflectors on the admin/reflectors route', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SiteAdminComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { section: 'reflectors' } } } }]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(SiteAdminComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush([]);
+    http.expectOne(request => request.url.endsWith('/api/admin/settings'))
+      .flush({ title: 'Local', subtitle: '', dvSwitchTitle: 'Actividad' });
+    fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/api/admin/reflectors')).flush([]);
+    http.expectOne(request => request.url.endsWith('/api/admin/echolink-bridge')).flush({ reflectorId: '', available: false, running: false });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Reflectores YSF propios');
+    expect(fixture.nativeElement.textContent).not.toContain('Sitios configurados');
+    expect(fixture.nativeElement.querySelector('app-reflector-admin')).not.toBeNull();
     fixture.destroy();
     http.verify();
   });

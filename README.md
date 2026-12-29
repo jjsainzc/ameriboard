@@ -401,7 +401,7 @@ y verifica que los dos puertos estén libres antes de retirar la regla
 `ameriboard_live_<puerto>`.
 
 Tras iniciar sesión como administrador con el botón **Admin**, el menú
-**Administración** permite gestionar sitios o cerrar sesión. En la tabla de
+**Administración** permite gestionar sitios, gestionar los reflectores YSF propios o cerrar sesión. En la tabla de
 conectados EchoLink se puede silenciar o reactivar audio (rojo indica silenciado,
 verde indica audio habilitado), desconectar y banear cada estación. Las opciones
 generales permiten conectar, enviar mensajes y consultar la lista de baneados
@@ -467,8 +467,8 @@ mantiene. Permite:
 
 ### Crear un reflector
 
-1. Inicia sesión con el botón **Admin** y entra en **Administrar sitios →
-   Reflectores YSF propios**.
+1. Inicia sesión con el botón **Admin** y entra en **Administración →
+   Reflectores YSF**.
 2. Pulsa **Agregar reflector**, indica al menos el nombre y el puerto UDP, y
    pulsa **Guardar reflector**.
 3. Abre ese puerto UDP en el cortafuegos y, si hay NAT, redirígelo en el router.
@@ -609,7 +609,7 @@ Si nunca se activa el puente, no se arranca ningún proceso adicional.
 
 #### Activarlo
 
-1. En Admin → **Reflectores YSF propios**, pulsa **Puente EchoLink aquí** en un
+1. En **Administración → Reflectores YSF**, pulsa **Puente EchoLink aquí** en un
    reflector. Solo puede haber uno a la vez.
 2. Espera a que indique **activo**. Se restablece solo al reiniciar el servicio.
 3. Para cortarlo, pulsa **Quitar puente EchoLink**.

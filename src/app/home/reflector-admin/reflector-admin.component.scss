@@ -1,5 +1,9 @@
 :host { display: block; }
-form, .instance { display: grid; gap: .75rem; background: #131724; border: 1px solid #475569; padding: 1rem; margin: 1rem 0; border-radius: .5rem; }
+.instance { display: grid; gap: .75rem; background: #131724; border: 1px solid #475569; padding: 1rem; margin: 1rem 0; border-radius: .5rem; }
+dialog { box-sizing: border-box; width: min(34rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; color: #e2e8f0; background: #131724; border: 1px solid #64748b; border-radius: .5rem; }
+dialog::backdrop { background: rgb(0 0 0 / 75%); }
+dialog h3 { margin-top: 0; }
+form { display: grid; gap: .5rem; }
 label { display: grid; gap: .3rem; }
 input { color: #f8fafc; background: #0f172a; border: 1px solid #94a3b8; padding: .5rem; font: inherit; }
 .check { display: flex; align-items: center; }

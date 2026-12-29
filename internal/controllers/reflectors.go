@@ -1166,6 +1166,20 @@ func readPYSFReflectorLogs(files []string, now time.Time) ([]YSFConnectedNow, []
 	return connected, lastHeard, uniqueGatewayActivity(tx)
 }
 
+// Casi todas las líneas de MMDVM_Bridge son órdenes remotas o configuración;
+// descartarlas evita evaluar las expresiones regulares en cada consulta.
+// Toda regla nueva del bucle DMR debe quedar cubierta por estas palabras.
+var mmdvmActivityMarkers = []string{"received", "Begin TX", "TX state", "seconds", "packet loss", "BER:"}
+
+func mmdvmLineHasActivity(line string) bool {
+	for _, marker := range mmdvmActivityMarkers {
+		if strings.Contains(line, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *ReflectorService) GetStatus(c echo.Context) error {
 	s.mu.RLock()
 	cfg := s.cfg
@@ -1351,6 +1365,9 @@ func (s *ReflectorService) GetStatus(c echo.Context) error {
 		scanner := bufio.NewScanner(f)
 		for scanner.Scan() {
 			line := strings.TrimRight(scanner.Text(), "\r\n")
+			if !mmdvmLineHasActivity(line) {
+				continue
+			}
 
 			if m := dvSwitchVoiceHeaderRe.FindStringSubmatch(line); options.DVSwitch && len(m) == 6 {
 				if ts, err := parseLogTime(m[1], now.Location()); err == nil {

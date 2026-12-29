@@ -1,4 +1,3 @@
-<h2>Reflectores YSF propios</h2>
 <p>Cada instancia escucha en su propio puerto UDP (ábrelo en el cortafuegos) y tiene su tarjeta en el dashboard mientras el monitoreo YSF esté activado. Las instancias con el mismo grupo puente comparten el audio.</p>
 @if (echoBridge()?.available) {
   <p>El puente EchoLink une la conferencia EchoLink con un solo reflector, en ambos sentidos; allí aparece como la estación «ECHOLINK».</p>
@@ -41,11 +40,12 @@
   <p>No hay reflectores propios configurados.</p>
 }
 
-@if (editing() === null) {
-  <button type="button" class="btn-dark" data-icon="➕" (click)="add()">Agregar reflector</button>
-} @else {
+<button type="button" class="btn-dark" data-icon="➕" (click)="add()">Agregar reflector</button>
+
+<dialog #formDialog aria-labelledby="reflector-dialog-title" (cancel)="cancelDialog($event)">
+  <h3 id="reflector-dialog-title">{{ editing() ? 'Editar reflector' : 'Nuevo reflector' }}</h3>
+  @if (editing() !== null && error()) { <p class="error" role="alert">{{ error() }}</p> }
   <form [formGroup]="form" (ngSubmit)="save()">
-    <h3>{{ editing() ? 'Editar reflector' : 'Nuevo reflector' }}</h3>
     <label for="reflector-name">Nombre (máximo 16 caracteres, sin acentos)
       <input id="reflector-name" formControlName="name" maxlength="16" required />
     </label>
@@ -71,7 +71,7 @@
     <label class="check"><input type="checkbox" formControlName="enabled" /> Habilitado</label>
     <div class="actions">
       <button type="submit" class="btn-dark btn-dark-primary" data-icon="💾" [disabled]="busy() || form.invalid">Guardar reflector</button>
-      <button type="button" class="btn-dark" data-icon="✕" [disabled]="busy()" (click)="editing.set(null)">Cancelar</button>
+      <button type="button" class="btn-dark" data-icon="✕" [disabled]="busy()" (click)="closeForm()">Cancelar</button>
     </div>
   </form>
-}
+</dialog>

@@ -12,6 +12,7 @@
       <summary class="btn-dark" data-icon="⚙">Administración</summary>
       <div class="dropdown-panel">
         <a routerLink="/admin" class="btn-dark" data-icon="🗂">Administrar sitios</a>
+        <a routerLink="/admin/reflectors" class="btn-dark" data-icon="📡">Reflectores YSF</a>
         <button type="button" class="btn-dark btn-dark-danger" data-icon="⎋" (click)="logoutAdmin()" [disabled]="adminBusy() || echolinkActionBusy()">Cerrar sesión</button>
       </div>
     </details>

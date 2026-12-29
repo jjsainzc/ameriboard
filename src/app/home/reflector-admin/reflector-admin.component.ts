@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 export interface ReflectorInstance {
@@ -38,6 +38,7 @@ export class ReflectorAdminComponent {
   private readonly url = `${(this.document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '')}/api/admin/reflectors`;
   private readonly bridgeUrl = this.url.replace(/reflectors$/, 'echolink-bridge');
   private readonly options = { headers: new HttpHeaders({ 'X-Ameriboard-Request': '1' }) };
+  private readonly formDialog = viewChild<ElementRef<HTMLDialogElement>>('formDialog');
 
   readonly instances = signal<ReflectorInstance[]>([]);
   readonly echoBridge = signal<EchoLinkBridge | null>(null);
@@ -118,7 +119,7 @@ export class ReflectorAdminComponent {
     request.subscribe({
       next: () => {
         this.busy.set(false);
-        this.editing.set(null);
+        this.closeForm();
         this.load();
       },
       error: (response: HttpErrorResponse) => this.fail(response, 'No se pudo guardar el reflector.')
@@ -138,10 +139,22 @@ export class ReflectorAdminComponent {
     });
   }
 
+  closeForm(): void {
+    this.formDialog()?.nativeElement.close();
+    this.editing.set(null);
+    this.error.set('');
+  }
+
+  cancelDialog(event: Event): void {
+    event.preventDefault();
+    if (!this.busy()) this.closeForm();
+  }
+
   private open(id: string): void {
     this.error.set('');
     this.deleting.set(null);
     this.editing.set(id);
+    this.formDialog()?.nativeElement.showModal();
   }
 
   private fail(response: HttpErrorResponse, message: string): void {
