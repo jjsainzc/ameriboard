@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ReflectorAdminComponent } from '../reflector-admin/reflector-admin.component';
-import { DEFAULT_ECHOLINK_TITLE, DEFAULT_MONITORING, DEFAULT_NXDN_TITLE, MonitoringOptions, normalizeNXDNTitle, SiteProfile } from '../../core/services/reflector.service';
+import { DEFAULT_ECHOLINK_TITLE, DEFAULT_MONITORING, DEFAULT_NXDN_TITLE, MonitoringOptions, normalizeNXDNTitle, ReflectorService, SiteProfile } from '../../core/services/reflector.service';
 
 interface MainSettings {
   title: string;
@@ -45,6 +45,7 @@ export class SiteAdminComponent {
   /** Sitio elegido en el dashboard; '' es esta instalación. */
   readonly reflectorSiteId: string = inject(ActivatedRoute).snapshot.queryParamMap?.get('site') ?? '';
   private readonly http = inject(HttpClient);
+  private readonly reflectorService = inject(ReflectorService);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
@@ -93,7 +94,11 @@ export class SiteAdminComponent {
     monitoring: this.fb.group({ ...DEFAULT_MONITORING })
   });
 
-  constructor() { this.load(); }
+  constructor() {
+    // Si la página se recargó, «Volver al dashboard» debe regresar al mismo sitio.
+    if (this.reflectorSiteId) { this.reflectorService.selectProfile(this.reflectorSiteId); }
+    this.load();
+  }
 
   login(): void {
     if (this.busy() || this.loginForm.invalid) { return; }

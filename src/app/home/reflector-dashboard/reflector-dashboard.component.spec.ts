@@ -181,6 +181,24 @@ describe('ReflectorDashboardComponent', () => {
     http.verify();
   });
 
+  it('keeps the selected site when the dashboard is opened again', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorDashboardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    TestBed.inject(ReflectorService).selectProfile('remote');
+    const fixture = TestBed.createComponent(ReflectorDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(request => request.url.endsWith('/api/admin/profiles')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne(request => request.url.endsWith('/api/profiles')).flush([{ id: 'remote', name: 'Amerinet', visible: true }]);
+    http.expectOne(request => request.url.endsWith('/api/profiles/remote/status'));
+    fixture.detectChanges();
+    const select = (fixture.nativeElement as HTMLElement).querySelector('#site') as HTMLSelectElement;
+    expect(select.value).toBe('remote');
+    fixture.destroy();
+  });
+
   it('parses theLinkBox ban lists without treating errors as an empty list', () => {
     expect(parseBannedStations('tlbcmd Version 0.56\n0\nbanned users:\nW1AW -\nKQ4ABC Nombre 192.0.2.1\n'))
       .toEqual(['W1AW', 'KQ4ABC']);

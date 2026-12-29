@@ -186,6 +186,10 @@ export class ReflectorService {
     this.refreshRequests.next();
   }
 
+  currentProfile(): string {
+    return this.selectedProfile.value;
+  }
+
   selectProfile(id: string): void {
     this.data.set(null);
     this.error.set(null);

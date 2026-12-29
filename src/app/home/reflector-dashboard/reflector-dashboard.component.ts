@@ -273,7 +273,9 @@ export class ReflectorDashboardComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.reflectorService.selectProfile('');
+    // Conserva el sitio elegido al volver desde las páginas de administración.
+    this.selectedProfileId.set(this.reflectorService.currentProfile());
+    this.reflectorService.selectProfile(this.selectedProfileId());
     this.reflectorService.pollStatus(5000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(status => {
       if (this.actionDialogAction() === 'retry-list' && this.actionDialog()?.nativeElement.open) {
         this.loadPendingRetries();
@@ -286,7 +288,14 @@ export class ReflectorDashboardComponent implements OnInit {
       ));
     });
     this.reflectorService.getProfiles().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: profiles => this.profiles.set(profiles),
+      next: profiles => {
+        this.profiles.set(profiles);
+        const profileId = this.selectedProfileId();
+        if (profileId && !profiles.some(profile => profile.id === profileId)) {
+          this.selectedProfileId.set('');
+          this.reflectorService.selectProfile('');
+        }
+      },
       error: () => this.profilesError.set('No se pudo cargar la lista de sitios; el dashboard local sigue disponible.')
     });
     this.http.get(`${this.base}/api/admin/profiles`).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

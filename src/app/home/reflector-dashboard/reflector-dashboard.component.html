@@ -3,7 +3,7 @@
   <select id="site" [value]="selectedProfileId()" [disabled]="echolinkActionBusy()" (change)="selectProfile($event)">
     <option value="">Este sitio</option>
     @for (site of profiles(); track site.id) {
-      <option [value]="site.id">{{ site.name }}{{ site.visible ? '' : ' (privado)' }}</option>
+      <option [value]="site.id" [selected]="site.id === selectedProfileId()">{{ site.name }}{{ site.visible ? '' : ' (privado)' }}</option>
     }
   </select>
   <button type="button" class="btn-dark" data-icon="↻" (click)="refresh()">Refrescar datos</button>
