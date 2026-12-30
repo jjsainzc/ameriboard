@@ -44,6 +44,8 @@ export class ReflectorAdminComponent {
   readonly profileId = input('');
   readonly changed = output<void>();
   readonly instances = signal<ReflectorInstance[]>([]);
+  readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly echoBridge = signal<EchoLinkBridge | null>(null);
   readonly bridgeGroups = computed(() => [...new Set(this.instances().map(item => item.bridgeGroup).filter(Boolean))]);
   /** null: formulario cerrado; '': instancia nueva. */
@@ -67,6 +69,8 @@ export class ReflectorAdminComponent {
     effect(() => {
       const profileId = this.profileId();
       untracked(() => {
+        this.loading.set(true);
+        this.loadFailed.set(false);
         this.instances.set([]);
         this.deleting.set(null);
         if (this.editing() !== null) this.closeForm();
@@ -77,13 +81,22 @@ export class ReflectorAdminComponent {
 
   load(profileId = this.profileId()): void {
     const url = this.reflectorUrl(profileId);
+    this.loading.set(true);
+    this.loadFailed.set(false);
     this.error.set('');
     this.http.get<ReflectorInstance[]>(url, this.options).subscribe({
       next: instances => {
-        if (this.profileId() === profileId) this.instances.set(instances ?? []);
+        if (this.profileId() === profileId) {
+          this.instances.set(instances ?? []);
+          this.loading.set(false);
+        }
       },
       error: (response: HttpErrorResponse) => {
-        if (this.profileId() === profileId) this.fail(response, 'No se pudieron cargar los reflectores.');
+        if (this.profileId() === profileId) {
+          this.loading.set(false);
+          this.loadFailed.set(true);
+          this.fail(response, 'No se pudieron cargar los reflectores.');
+        }
       }
     });
     if (profileId) {

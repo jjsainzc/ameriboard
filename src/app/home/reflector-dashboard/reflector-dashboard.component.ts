@@ -11,7 +11,6 @@ import { EchoLinkStation, YsfActivity, YsfStation } from '../../core/models/refl
 import { TablePagination, TablePaginationComponent } from '../../shared/table-pagination/table-pagination.component';
 import { ListenLiveComponent } from '../../shared/listen-live/listen-live.component';
 import { OwnReflectorComponent } from '../own-reflector/own-reflector.component';
-import { ReflectorAdminComponent } from '../reflector-admin/reflector-admin.component';
 
 interface EchoLinkPermanentConnection {
   target: string;
@@ -31,7 +30,7 @@ interface EchoLinkNodeSearchEntry {
 
 @Component({
   selector: 'app-reflector-dashboard',
-  imports: [RouterLink, DatePipe, ReactiveFormsModule, TablePaginationComponent, ListenLiveComponent, OwnReflectorComponent, ReflectorAdminComponent],
+  imports: [RouterLink, DatePipe, ReactiveFormsModule, TablePaginationComponent, ListenLiveComponent, OwnReflectorComponent],
   templateUrl: './reflector-dashboard.component.html',
   styleUrl: './reflector-dashboard.components.scss',
   host: { '(document:click)': 'closeMenusOnOutsideClick($event)' }

@@ -9,6 +9,9 @@
 }
 @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
+@if (loading()) {
+  <p role="status">Cargando reflectores...</p>
+} @else if (!loadFailed()) {
 @for (instance of instances(); track instance.id) {
   <div class="instance">
     <strong>{{ instance.name }}</strong>
@@ -46,8 +49,9 @@
 } @empty {
   <p>No hay reflectores propios configurados.</p>
 }
+}
 
-<button type="button" class="btn-dark" data-icon="➕" (click)="add()">Agregar reflector</button>
+<button type="button" class="btn-dark" data-icon="➕" [disabled]="loading() || busy()" (click)="add()">Agregar reflector</button>
 
 <dialog #formDialog aria-labelledby="reflector-dialog-title" (cancel)="cancelDialog($event)">
   <h3 id="reflector-dialog-title">{{ editing() ? 'Editar reflector' : 'Nuevo reflector' }}</h3>

@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -60,6 +60,9 @@ export class SiteAdminComponent {
   readonly error = signal('');
   readonly notice = signal('');
   readonly sites = signal<SiteProfile[]>([]);
+  readonly reflectorSiteName = computed(() =>
+    this.sites().find(site => site.id === this.reflectorSiteId)?.name ?? ''
+  );
   readonly mainSettingsLoaded = signal(false);
   readonly siteFormOpen = signal(false);
   readonly editing = signal<string | null>(null);

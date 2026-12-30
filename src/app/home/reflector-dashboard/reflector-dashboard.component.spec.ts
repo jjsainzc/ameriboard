@@ -65,7 +65,9 @@ describe('ReflectorDashboardComponent', () => {
     connect.click();
     fixture.componentInstance.selectedProfileId.set('remote');
     fixture.detectChanges();
-    http.expectOne(request => request.url.endsWith('/api/profiles/remote/reflectors')).flush([]);
+    expect(root.querySelector('app-reflector-admin')).toBeNull();
+    expect(root.querySelector('a[href="/admin/reflectors?site=remote"]')?.textContent).toContain('Reflectores YSF');
+    http.expectNone(request => request.url.endsWith('/api/profiles/remote/reflectors'));
     input.value = 'unknown';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -128,7 +130,6 @@ describe('ReflectorDashboardComponent', () => {
 
     fixture.componentInstance.selectedProfileId.set('remote');
     fixture.detectChanges();
-    http.expectOne(request => request.url.endsWith('/api/profiles/remote/reflectors')).flush([]);
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     const remote = http.expectOne(req => req.url.endsWith('/api/profiles/remote/echolink/action'));
     remote.flush({ message: 'Comando falló', output: '200003\nStation not found' }, { status: 502, statusText: 'Bad Gateway' });

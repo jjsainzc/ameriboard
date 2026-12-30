@@ -242,7 +242,7 @@ describe('SiteAdminComponent', () => {
       enabled: true, bridgeGroup: '', txTimeout: 180, checkCallsign: true, running: true
     }]);
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('h2')?.textContent).toContain('Reflectores de Amerinet');
+    expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Reflectores YSF de Amerinet');
     expect(fixture.nativeElement.textContent).toContain('US Amerinet');
     fixture.destroy();
     http.verify();

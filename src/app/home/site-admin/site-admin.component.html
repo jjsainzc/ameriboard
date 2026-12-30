@@ -1,6 +1,12 @@
 <main>
   <a routerLink="/">Volver al dashboard</a>
-  <h1>{{ section === 'reflectors' ? 'Reflectores YSF propios' : 'Administrar sitios' }}</h1>
+  <h1>
+    @if (section === 'reflectors') {
+      {{ reflectorSiteName() ? 'Reflectores YSF de ' + reflectorSiteName() : 'Reflectores YSF propios' }}
+    } @else {
+      Administrar sitios
+    }
+  </h1>
   <p>Advertencia: con HTTP las contraseñas y sesiones viajan sin cifrar. Usa HTTPS siempre que sea posible.</p>
   @if (error() && !siteFormOpen()) { <p class="error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p role="status">{{ notice() }}</p> }
@@ -35,9 +41,6 @@
   } @else {
     <button type="button" class="btn-dark btn-dark-danger" data-icon="⎋" (click)="logout()" [disabled]="busy()">Cerrar sesión</button>
     @if (section === 'reflectors') {
-    @for (site of sites(); track site.id) {
-      @if (site.id === reflectorSiteId) { <h2>Reflectores de {{ site.name }}</h2> }
-    }
     <app-reflector-admin [profileId]="reflectorSiteId" />
     } @else {
     <h2>Configuración principal</h2>

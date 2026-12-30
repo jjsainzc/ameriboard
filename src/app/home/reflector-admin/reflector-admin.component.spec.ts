@@ -15,6 +15,9 @@ describe('ReflectorAdminComponent remote management', () => {
     fixture.detectChanges();
 
     const url = '/api/profiles/remote-site/reflectors';
+    expect(fixture.nativeElement.textContent).toContain('Cargando reflectores...');
+    expect(fixture.nativeElement.textContent).not.toContain('No hay reflectores propios configurados.');
+    expect((fixture.nativeElement.querySelector('button[data-icon="➕"]') as HTMLButtonElement).disabled).toBe(true);
     const remoteReflector: ReflectorInstance = {
       id: '0123456789ab', name: 'GO-SALA', description: '', number: 12345, port: 42002,
       enabled: true, bridgeGroup: '', txTimeout: 180, checkCallsign: true, running: true
@@ -24,7 +27,9 @@ describe('ReflectorAdminComponent remote management', () => {
     load.flush([remoteReflector]);
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.textContent).not.toContain('Cargando reflectores...');
     expect(fixture.nativeElement.textContent).toContain('GO-SALA');
+    expect((fixture.nativeElement.querySelector('button[data-icon="➕"]') as HTMLButtonElement).disabled).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Agregar reflector');
     http.expectNone('/api/admin/echolink-bridge');
 
@@ -67,6 +72,28 @@ describe('ReflectorAdminComponent remote management', () => {
     create.flush({ id: '0123456789ab' });
 
     http.expectOne('/api/profiles/remote-site/reflectors').flush([]);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('does not present a load failure as an empty reflector list', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReflectorAdminComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ReflectorAdminComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.componentRef.setInput('profileId', 'remote-site');
+    fixture.detectChanges();
+
+    http.expectOne('/api/profiles/remote-site/reflectors')
+      .flush({ message: 'Sitio remoto no disponible' }, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Sitio remoto no disponible');
+    expect(fixture.nativeElement.textContent).not.toContain('No hay reflectores propios configurados.');
+    expect(fixture.nativeElement.textContent).not.toContain('Cargando reflectores...');
+
     fixture.destroy();
     http.verify();
   });
