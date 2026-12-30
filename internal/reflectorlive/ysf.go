@@ -4,9 +4,17 @@ package reflectorlive
 
 import (
 	"bytes"
+	"encoding/binary"
+	"math"
 	"math/bits"
 
 	mbelib "ameriboard/internal/nxdnlive/decoder"
+)
+
+const (
+	ysfPCMMinActiveDBFS = -55.0
+	ysfPCMTargetDBFS    = -23.0
+	ysfPCMMaxGain       = 8.0
 )
 
 type ysfHeader struct {
@@ -98,7 +106,40 @@ func decodeYSFVoice(codec *mbelib.Decoder, packet []byte) []byte {
 		samples := codec.Decode(frame)
 		pcm = append(pcm, samples[:]...)
 	}
+	boostYSFPCM(pcm)
 	return pcm
+}
+
+func boostYSFPCM(pcm []byte) {
+	if len(pcm) == 0 {
+		return
+	}
+	sumSquares := 0.0
+	samples := len(pcm) / 2
+	for i := 0; i+1 < len(pcm); i += 2 {
+		sample := float64(int16(binary.LittleEndian.Uint16(pcm[i:])))
+		sumSquares += sample * sample
+	}
+	rmsDBFS := 20 * math.Log10(math.Sqrt(sumSquares/float64(samples))/32768)
+	gain := 1.0
+	if rmsDBFS >= ysfPCMMinActiveDBFS {
+		gain = math.Pow(10, (ysfPCMTargetDBFS-rmsDBFS)/20)
+		if gain > ysfPCMMaxGain {
+			gain = ysfPCMMaxGain
+		}
+	}
+	if gain <= 1 {
+		return
+	}
+	for i := 0; i+1 < len(pcm); i += 2 {
+		sample := int32(math.Round(float64(int16(binary.LittleEndian.Uint16(pcm[i:]))) * gain))
+		if sample > 32767 {
+			sample = 32767
+		} else if sample < -32768 {
+			sample = -32768
+		}
+		binary.LittleEndian.PutUint16(pcm[i:], uint16(int16(sample)))
+	}
 }
 
 func ysfVoiceFrames(packet []byte) [][49]byte {

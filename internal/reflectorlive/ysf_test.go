@@ -3,6 +3,7 @@ package reflectorlive
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"net"
@@ -65,6 +66,31 @@ func TestYSFVoiceReferenceSilence(t *testing.T) {
 				t.Fatalf("frame %d bit %d: got %d want %d", frameIndex, i, got, expected)
 			}
 		}
+	}
+}
+
+func TestBoostYSFPCM(t *testing.T) {
+	pcm := make([]byte, 8)
+	for i, sample := range []int16{100, -100, 100, -100} {
+		binary.LittleEndian.PutUint16(pcm[i*2:], uint16(sample))
+	}
+
+	boostYSFPCM(pcm)
+
+	maxGainSample := int16(binary.LittleEndian.Uint16(pcm))
+	if maxGainSample < 700 || maxGainSample > 900 {
+		t.Fatalf("weak YSF PCM did not receive bounded AGC: first sample=%d", maxGainSample)
+	}
+}
+
+func TestBoostYSFPCMLeavesSilenceUnchanged(t *testing.T) {
+	pcm := make([]byte, 8)
+	original := append([]byte(nil), pcm...)
+
+	boostYSFPCM(pcm)
+
+	if !bytes.Equal(pcm, original) {
+		t.Fatalf("silence was amplified: got %x", pcm)
 	}
 }
 
