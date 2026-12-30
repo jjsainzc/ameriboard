@@ -139,7 +139,7 @@ func livePath(mode liveMode) string {
 
 func liveEnabled(options monitoring.Options, mode liveMode) bool {
 	if strings.HasPrefix(string(mode), reflectorLivePrefix) {
-		return options.YSF
+		return true
 	}
 	switch mode {
 	case nxdnLive:

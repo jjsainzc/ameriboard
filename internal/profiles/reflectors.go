@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"ameriboard/internal/echobridge"
-	"ameriboard/internal/monitoring"
 	"ameriboard/internal/reflectorlive"
 	"ameriboard/internal/ysfreflector"
 
@@ -328,10 +327,7 @@ func (h *Handler) profileReflectorAction(c echo.Context) error {
 }
 
 func (h *Handler) localReflectorEnabled(c echo.Context) error {
-	h.mu.Lock()
-	enabled := monitoring.Resolve(h.mainSettings.Monitoring).YSF
-	h.mu.Unlock()
-	if !enabled || !reflectorID.MatchString(c.Param("rid")) {
+	if !reflectorID.MatchString(c.Param("rid")) {
 		return echo.ErrNotFound
 	}
 	if h.ownLive == nil {

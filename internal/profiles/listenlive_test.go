@@ -39,6 +39,23 @@ func TestLocalPYSFLiveStatusIsIndependent(t *testing.T) {
 	check("/api/pysf-listen-live", http.StatusNotFound)
 }
 
+func TestOwnReflectorListenLiveStatusDoesNotRequireYSFMonitoring(t *testing.T) {
+	h := NewHandler(NewStore(t.TempDir()))
+	h.mainSettings.Monitoring = &monitoring.Options{}
+	h.SetYSFReflectorsLive(reflectorlive.NewRelays(func(string) (<-chan []byte, func(), error) {
+		return nil, func() {}, nil
+	}))
+	e := echo.New()
+	h.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/reflectors/0123456789ab/listen-live/status", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("own reflector status returned %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+}
+
 func TestDVSwitchLiveProxyAndMonitoring(t *testing.T) {
 	store := NewStore(t.TempDir())
 	visible, err := store.save(Profile{Name: "Público", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true}, "")
@@ -80,6 +97,38 @@ func TestDVSwitchLiveProxyAndMonitoring(t *testing.T) {
 		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 			t.Fatalf("DVSwitch proxy %s: %d %q", suffix, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestProfileOwnReflectorListenLiveStatusDoesNotRequireYSFMonitoring(t *testing.T) {
+	store := NewStore(t.TempDir())
+	profile, err := store.save(Profile{
+		Name: "Reflector propio remoto", URL: "https://remote.example/ameriboard", Password: "test-password", Visible: true,
+		Monitoring: &monitoring.Options{},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(store)
+	h.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		want := "https://remote.example/ameriboard/api/reflectors/0123456789ab/listen-live/status"
+		if r.URL.String() != want {
+			t.Errorf("unexpected remote request: %s", r.URL)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"active":false}`)),
+			Header: make(http.Header),
+		}, nil
+	})
+	e := echo.New()
+	h.Register(e.Group(""), "", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/api/profiles/"+profile.ID+"/reflectors/0123456789ab/listen-live/status", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("remote own reflector status returned %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 }
 
